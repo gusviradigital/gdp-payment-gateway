@@ -152,19 +152,38 @@ class MidtransController extends PaymentController
         $reference = $order_id;
         $status = $result->transaction_status ?? 'pending';
         
+        $actions = [];
         if (isset($result->actions)) {
             foreach ($result->actions as $action) {
-                if ($action->name === 'deeplink-redirect' || $action->name === 'generate-qr-code') {
+                // Simpan setiap action secara asosiatif
+                $actions[$action->name] = [
+                    'method' => $action->method ?? 'GET',
+                    'url'    => $action->url
+                ];
+
+                // Prioritas penentuan paymentUrl utama berdasarkan metode yang dipilih
+                if ($method === 'gopay') {
+                    // Untuk GoPay biasa, utamakan deeplink-redirect agar langsung membuka aplikasi
                     if ($action->name === 'deeplink-redirect') {
                         $paymentUrl = $action->url;
-                    } elseif (empty($paymentUrl)) {
+                    } elseif (empty($paymentUrl) && in_array($action->name, ['generate-qr-code-v2', 'generate-qr-code'])) {
+                        $paymentUrl = $action->url;
+                    }
+                } else {
+                    // Untuk metode QRIS (gopay_dynamic_qris, qris, dll), utamakan QR Code
+                    if ($action->name === 'generate-qr-code-v2' || $action->name === 'generate-qr-code') {
+                        // generate-qr-code-v2 lebih direkomendasikan jika tersedia
+                        if ($action->name === 'generate-qr-code-v2' || empty($paymentUrl)) {
+                            $paymentUrl = $action->url;
+                        }
+                    } elseif (empty($paymentUrl) && $action->name === 'deeplink-redirect') {
                         $paymentUrl = $action->url;
                     }
                 }
             }
         }
         
-        return new PaymentResponse($paymentUrl, $reference, $status, (array) $result);
+        return new PaymentResponse($paymentUrl, $reference, $status, (array) $result, $actions);
     }
 
     public function handleCallback($payload, array $headers = []): array
@@ -200,5 +219,17 @@ class MidtransController extends PaymentController
             'order_id' => $order_id,
             'raw_response' => $params
         ];
+    }
+
+    public function prepareTransientData(PaymentResponse $response, array $baseData): array
+    {
+        $data = parent::prepareTransientData($response, $baseData);
+        
+        // Ekstrak qr_string dari payload jika ada (misal untuk QRIS AirPay Shopee)
+        if (!empty($response->payload['qr_string'])) {
+            $data['qr_string'] = $response->payload['qr_string'];
+        }
+
+        return $data;
     }
 }

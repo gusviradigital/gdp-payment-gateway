@@ -24,11 +24,17 @@ class PaymentResponse
      */
     public array $payload;
 
-    public function __construct(string $paymentUrl, string $reference, string $status, array $payload = [])
+    /**
+     * @var array Kumpulan action/URL yang disediakan oleh gateway (misal: deeplink, qr-code)
+     */
+    public array $actions;
+
+    public function __construct(string $paymentUrl, string $reference, string $status, array $payload = [], array $actions = [])
     {
         $this->paymentUrl = $paymentUrl;
         $this->reference = $reference;
         $this->status = $status;
         $this->payload = $payload;
+        $this->actions = $actions;
     }
 }

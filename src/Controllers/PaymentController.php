@@ -25,11 +25,17 @@ abstract class PaymentController implements PaymentControllerInterface
 
     public function prepareTransientData(PaymentResponse $response, array $baseData): array
     {
-        return array_merge($baseData, [
+        $transientData = array_merge($baseData, [
             'payment_url' => $response->paymentUrl,
             'status' => $response->status,
             'reference' => $response->reference
         ]);
+
+        if (!empty($response->actions)) {
+            $transientData['actions'] = $response->actions;
+        }
+
+        return $transientData;
     }
 
     abstract public function handleCallback($payload, array $headers = []): array;
