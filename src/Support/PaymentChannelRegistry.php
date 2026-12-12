@@ -6,10 +6,10 @@ class PaymentChannelRegistry
 {
     private array $config;
     private string $baseImgUrl;
-    
+
     private array $masterChannels;
     private array $categoryLabels;
-    
+
     /**
      * Map Xendit's unique keys to generic keys.
      */
@@ -72,10 +72,10 @@ class PaymentChannelRegistry
         'QRIS_SHOPEEPAY' => 'qris',
     ];
 
-    private array $duitkuAliases = [ 
+    private array $duitkuAliases = [
         // Credit Card
         'VC' => 'credit_card',
-        
+
         // Virtual Account
         'BC' => 'bca',
         'M2' => 'mandiri',
@@ -90,11 +90,11 @@ class PaymentChannelRegistry
         'S1' => 'bss', // Bank Sahabat Sampoerna
         'DM' => 'danamon',
         'BV' => 'bsi',
-        
+
         // Retail
         'FT' => 'alfamart', // Pegadaian/ALFA/Pos
         'IR' => 'indomaret',
-        
+
         // E-Wallet
         'OV' => 'ovo',
         'SA' => 'shopeepay',
@@ -103,20 +103,20 @@ class PaymentChannelRegistry
         'DA' => 'dana',
         'SL' => 'shopeepay', // Shopee Pay Account Link
         'OL' => 'ovo', // OVO Account Link
-        
+
         // QRIS
         'SP' => 'qris', // Shopee Pay QRIS
         'NQ' => 'qris', // Nobu QRIS
         'GQ' => 'gudang_voucher', // Gudang Voucher
         'SQ' => 'nusapay',
-        
+
         // Kredit / Paylater
         'DN' => 'indodana',
         'AT' => 'atome',
-        
+
         // E-Banking
         'JP' => 'jeniuspay',
-        
+
         // E-Commerce
         'T1' => 'tokopedia',
         'T2' => 'tokopedia',
@@ -159,7 +159,7 @@ class PaymentChannelRegistry
             'muamalat' => ['name' => 'Muamalat Virtual Account', 'icon' => $this->baseImgUrl . 'muamalat.png', 'category' => 'virtual_account'],
             'nobu' => ['name' => 'Nobu Virtual Account', 'icon' => $this->baseImgUrl . 'nobu.png', 'category' => 'virtual_account'],
             'ocbc' => ['name' => 'OCBC NISP Virtual Account', 'icon' => $this->baseImgUrl . 'ocbc.png', 'category' => 'virtual_account'],
-            
+
             // E-Wallet
             'gopay' => ['name' => 'GoPay', 'icon' => $this->baseImgUrl . 'gopay.png', 'category' => 'ewallet'],
             'gopay_recurring' => ['name' => 'GoPay Recurring', 'icon' => $this->baseImgUrl . 'gopay.png', 'category' => 'ewallet'],
@@ -174,28 +174,28 @@ class PaymentChannelRegistry
             'jeniuspay' => ['name' => 'Jenius Pay', 'icon' => $this->baseImgUrl . 'jenius.png', 'category' => 'ewallet'],
             'gudang_voucher' => ['name' => 'Gudang Voucher', 'icon' => $this->baseImgUrl . 'gv.png', 'category' => 'ewallet'],
             'tokopedia' => ['name' => 'Tokopedia', 'icon' => $this->baseImgUrl . 'tokopedia.webp', 'category' => 'ewallet'],
-            
+
             // QRIS
             'qris' => ['name' => 'QRIS', 'icon' => $this->baseImgUrl . 'qris.png', 'category' => 'qris'],
-            
+
             // Retail
             'alfamart' => ['name' => 'Alfamart', 'icon' => $this->baseImgUrl . 'alfamart.svg', 'category' => 'retail'],
             'indomaret' => ['name' => 'Indomaret', 'icon' => $this->baseImgUrl . 'indomaret.png', 'category' => 'retail'],
             'alfamidi' => ['name' => 'Alfamidi', 'icon' => $this->baseImgUrl . 'alfamidi.png', 'category' => 'retail'],
-            
+
             // Credit Card
             'amex' => ['name' => 'Amex Card', 'icon' => $this->baseImgUrl . 'amex.png', 'category' => 'credit_card'],
             'credit_card' => ['name' => 'Credit/Debit Card', 'icon' => $this->baseImgUrl . 'mastercard.png', 'category' => 'credit_card'],
             'visa' => ['name' => 'Visa', 'icon' => $this->baseImgUrl . 'visa.png', 'category' => 'credit_card'],
             'mastercard' => ['name' => 'Mastercard', 'icon' => $this->baseImgUrl . 'mastercard.png', 'category' => 'credit_card'],
-            
+
             // Paylater
             'kredivo' => ['name' => 'Kredivo', 'icon' => $this->baseImgUrl . 'kredivo.png', 'category' => 'paylater'],
             'akulaku' => ['name' => 'Akulaku', 'icon' => $this->baseImgUrl . 'akulaku.svg', 'category' => 'paylater'],
             'indodana' => ['name' => 'Indodana', 'icon' => $this->baseImgUrl . 'indodana.png', 'category' => 'paylater'],
             'uangme' => ['name' => 'UangMe', 'icon' => $this->baseImgUrl . 'uangme.png', 'category' => 'paylater'],
             'atome' => ['name' => 'Atome', 'icon' => $this->baseImgUrl . 'atom.webp', 'category' => 'paylater'],
-            
+
             // Direct Debit
             'bri_direct_debit' => ['name' => 'BRI Direct Debit', 'icon' => $this->baseImgUrl . 'bri.png', 'category' => 'direct_debit'],
             'dd_bri' => ['name' => 'BRI Direct Debit', 'icon' => $this->baseImgUrl . 'bri.png', 'category' => 'direct_debit'],
@@ -246,7 +246,7 @@ class PaymentChannelRegistry
                         if (isset($this->masterChannels[$mappedCode])) {
                             // Xendit often requires the exact original code for API requests,
                             // We use the original $code as the value, mapped to the generic masterChannel icon.
-                            $key = 'xendit-' . $code; 
+                            $key = 'xendit-' . $code;
                             $activeChannelsRaw[$key] = $this->masterChannels[$mappedCode];
                         }
                     }
@@ -290,8 +290,8 @@ class PaymentChannelRegistry
         if (!empty($this->config['paypal_enabled'])) {
             $activeChannelsRaw['paypal-paypal'] = [
                 'name' => 'PayPal',
-                'icon' => $this->baseImgUrl . 'paypal.webp', 
-                'category' => 'ewallet'
+                'icon' => $this->baseImgUrl . 'paypal.webp',
+                'category' => 'ewallet',
             ];
         }
 
@@ -301,12 +301,12 @@ class PaymentChannelRegistry
             if (!isset($groupedChannels[$cat])) {
                 $groupedChannels[$cat] = [
                     'label' => $this->categoryLabels[$cat] ?? 'Other',
-                    'methods' => []
+                    'methods' => [],
                 ];
             }
             $groupedChannels[$cat]['methods'][$code] = [
                 'name' => $data['name'],
-                'icon' => $data['icon']
+                'icon' => $data['icon'],
             ];
         }
 
@@ -320,7 +320,7 @@ class PaymentChannelRegistry
         return (object) [
             'status' => 'success',
             'data' => $sortedGroupedChannels,
-            'message' => 'Daftar channel aktif berhasil diambil.'
+            'message' => 'Daftar channel aktif berhasil diambil.',
         ];
     }
 }

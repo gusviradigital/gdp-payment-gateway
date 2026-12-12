@@ -2,21 +2,21 @@
 
 namespace GusviraDigital\GdpPaymentGateway\Utilities;
 
+use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidParameterException;
 use GusviraDigital\GdpPaymentGateway\Support\ConfigCache;
 use GusviraDigital\GdpPaymentGateway\Support\Providers;
-use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidParameterException;
 
 class PaymentUtils
 {
     /**
      * Separator used for prefix-provider format.
      */
-    const SEPARATOR = '-';
+    public const SEPARATOR = '-';
 
     /**
      * @deprecated Gunakan Providers::names().
      */
-    const PROVIDERS = [
+    public const PROVIDERS = [
         Providers::MIDTRANS,
         Providers::XENDIT,
         Providers::TRIPAY,
@@ -49,9 +49,10 @@ class PaymentUtils
             if (Providers::isSupported($prefixedIdentifier)) {
                 return [
                     'provider' => strtolower($prefixedIdentifier),
-                    'method' => 'all'
+                    'method' => 'all',
                 ];
             }
+
             return null;
         }
 
@@ -71,7 +72,7 @@ class PaymentUtils
 
     /**
      * Validate if a payment identifier has a valid prefix format.
-     * 
+     *
      * @param string $identifier
      * @return bool
      */
@@ -82,25 +83,27 @@ class PaymentUtils
 
     /**
      * Remove prefix and return only the method code.
-     * 
+     *
      * @param string $prefixedIdentifier
      * @return string
      */
     public static function removePrefix(string $prefixedIdentifier): string
     {
         $parsed = self::parse($prefixedIdentifier);
+
         return $parsed ? $parsed['method'] : $prefixedIdentifier;
     }
-    
+
     /**
      * Get provider from prefixed identifier.
-     * 
+     *
      * @param string $prefixedIdentifier
      * @return string|null
      */
     public static function getProvider(string $prefixedIdentifier): ?string
     {
         $parsed = self::parse($prefixedIdentifier);
+
         return $parsed ? $parsed['provider'] : null;
     }
 
@@ -153,7 +156,7 @@ class PaymentUtils
      * Menerima hasil getallheaders() ("X-Callback-Token"), header framework
      * (nilai berupa array), maupun $_SERVER ("HTTP_X_CALLBACK_TOKEN").
      *
-     * @param array<string, mixed> $headers
+     * @param array<int|string, mixed> $headers
      * @return array<string, string>
      */
     public static function normalizeHeaders(array $headers): array
@@ -241,7 +244,7 @@ class PaymentUtils
     /**
      * Get dynamic USD to IDR exchange rate.
      * Uses open.er-api.com and caches the result for 12 hours.
-     * 
+     *
      * @return float Exchange rate (e.g., 15500.0)
      */
     public static function getUsdExchangeRate(float $fallbackRate = 16000.0): float
@@ -274,6 +277,7 @@ class PaymentUtils
             // Nilai di luar rentang wajar (mis. respons rusak/dimanipulasi) diabaikan.
             if (self::isSaneUsdRate($rate)) {
                 ConfigCache::set($cacheKey, $rate, 12 * 3600);
+
                 return $rate;
             }
         }

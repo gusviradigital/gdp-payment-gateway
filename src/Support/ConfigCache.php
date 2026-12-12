@@ -20,6 +20,9 @@ class ConfigCache
             : rtrim($path, '/\\') . DIRECTORY_SEPARATOR;
     }
 
+    /**
+     * @param mixed $value Nilai yang dapat di-encode ke JSON
+     */
     public static function set(string $key, $value, int $ttl = 3600): void
     {
         $entry = [
@@ -44,6 +47,10 @@ class ConfigCache
         }
     }
 
+    /**
+     * @param mixed $default
+     * @return mixed
+     */
     public static function get(string $key, $default = null)
     {
         if (isset(self::$cache[$key])) {
@@ -63,6 +70,7 @@ class ConfigCache
             $data = json_decode((string) @file_get_contents($file), true);
             if (is_array($data) && isset($data['expires']) && array_key_exists('value', $data) && time() <= $data['expires']) {
                 self::$cache[$key] = $data;
+
                 return $data['value'];
             }
             @unlink($file);

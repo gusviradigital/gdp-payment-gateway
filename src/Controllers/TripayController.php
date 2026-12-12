@@ -2,13 +2,13 @@
 
 namespace GusviraDigital\GdpPaymentGateway\Controllers;
 
-use GusviraDigital\GdpPaymentGateway\Support\Providers;
-use GusviraDigital\GdpPaymentGateway\Libraries\PaymentResponse;
-use GusviraDigital\GdpPaymentGateway\Support\PaymentStatus;
-use GusviraDigital\GdpPaymentGateway\Utilities\PaymentUtils;
-use GusviraDigital\GdpPaymentGateway\Utilities\SignatureVerifier;
 use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidPayloadException;
 use GusviraDigital\GdpPaymentGateway\Exceptions\VerificationFailedException;
+use GusviraDigital\GdpPaymentGateway\Libraries\PaymentResponse;
+use GusviraDigital\GdpPaymentGateway\Support\PaymentStatus;
+use GusviraDigital\GdpPaymentGateway\Support\Providers;
+use GusviraDigital\GdpPaymentGateway\Utilities\PaymentUtils;
+use GusviraDigital\GdpPaymentGateway\Utilities\SignatureVerifier;
 
 class TripayController extends PaymentController
 {
@@ -30,8 +30,8 @@ class TripayController extends PaymentController
                 [
                     'name' => $params['description'] ?? 'Payment ' . $params['order_id'],
                     'price' => $params['amount'],
-                    'quantity' => 1
-                ]
+                    'quantity' => 1,
+                ],
             ],
             'expired_time' => $params['expired_time'] ?? time() + (24 * 60 * 60),
         ];
@@ -42,7 +42,7 @@ class TripayController extends PaymentController
         if (isset($params['callback_url'])) {
             $tripayParams['callback_url'] = $params['callback_url'];
         }
-        
+
         return parent::createTransaction($tripayParams);
     }
 
@@ -61,7 +61,7 @@ class TripayController extends PaymentController
             $data['checkout_url'] = $payload['checkout_url'];
             $data['payment_url'] = $payload['checkout_url'];
         }
-        
+
         return $data;
     }
 

@@ -2,16 +2,16 @@
 
 namespace GusviraDigital\GdpPaymentGateway\Controllers;
 
-use GusviraDigital\GdpPaymentGateway\Support\Providers;
+use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidConfigException;
 use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidPayloadException;
 use GusviraDigital\GdpPaymentGateway\Exceptions\VerificationFailedException;
 use GusviraDigital\GdpPaymentGateway\Gateways\PaypalGateway;
 use GusviraDigital\GdpPaymentGateway\Libraries\PaymentFactory;
 use GusviraDigital\GdpPaymentGateway\Libraries\PaymentResponse;
 use GusviraDigital\GdpPaymentGateway\Support\PaymentStatus;
+use GusviraDigital\GdpPaymentGateway\Support\Providers;
 use GusviraDigital\GdpPaymentGateway\Utilities\PaymentUtils;
 use GusviraDigital\GdpPaymentGateway\Utilities\PaypalWebhookVerifier;
-use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidConfigException;
 
 class PaypalController extends PaymentController
 {
@@ -133,7 +133,7 @@ class PaypalController extends PaymentController
             case 'PAYMENT.CAPTURE.COMPLETED':
                 return PaymentStatus::SUCCESS;
 
-            // APPROVED bukan berarti dana diterima — order masih harus di-capture.
+                // APPROVED bukan berarti dana diterima — order masih harus di-capture.
             case 'CHECKOUT.ORDER.APPROVED':
             case 'PAYMENT.CAPTURE.PENDING':
                 return PaymentStatus::PENDING;

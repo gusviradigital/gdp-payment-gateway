@@ -2,15 +2,15 @@
 
 namespace GusviraDigital\GdpPaymentGateway\Gateways;
 
+use Exception;
 use GusviraDigital\GdpPaymentGateway\Contracts\PaymentGatewayInterface;
+use GusviraDigital\GdpPaymentGateway\Exceptions\GatewayException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidParameterException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\PaymentExceptionInterface;
 use GusviraDigital\GdpPaymentGateway\Libraries\PaymentResponse;
 use ZerosDev\TriPay\Client;
-use ZerosDev\TriPay\Transaction;
 use ZerosDev\TriPay\Support\Constant;
-use Exception;
-use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidParameterException;
-use GusviraDigital\GdpPaymentGateway\Exceptions\GatewayException;
-use GusviraDigital\GdpPaymentGateway\Exceptions\PaymentExceptionInterface;
+use ZerosDev\TriPay\Transaction;
 
 class TripayGateway implements PaymentGatewayInterface
 {

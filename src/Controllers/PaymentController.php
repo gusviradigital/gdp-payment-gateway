@@ -4,8 +4,8 @@ namespace GusviraDigital\GdpPaymentGateway\Controllers;
 
 use GusviraDigital\GdpPaymentGateway\Contracts\PaymentControllerInterface;
 use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidPayloadException;
-use GusviraDigital\GdpPaymentGateway\Libraries\PaymentResponse;
 use GusviraDigital\GdpPaymentGateway\Libraries\PaymentFactory;
+use GusviraDigital\GdpPaymentGateway\Libraries\PaymentResponse;
 use GusviraDigital\GdpPaymentGateway\Utilities\PaymentUtils;
 
 abstract class PaymentController implements PaymentControllerInterface
@@ -23,6 +23,7 @@ abstract class PaymentController implements PaymentControllerInterface
     {
         $params = PaymentUtils::validateTransactionParams($params);
         $gateway = PaymentFactory::create($this->provider, $this->config);
+
         return $gateway->createTransaction($params);
     }
 
@@ -31,7 +32,7 @@ abstract class PaymentController implements PaymentControllerInterface
         $transientData = array_merge($baseData, [
             'payment_url' => $response->paymentUrl,
             'status' => $response->status,
-            'reference' => $response->reference
+            'reference' => $response->reference,
         ]);
 
         if (!empty($response->actions)) {

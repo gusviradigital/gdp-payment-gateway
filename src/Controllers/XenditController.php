@@ -2,15 +2,15 @@
 
 namespace GusviraDigital\GdpPaymentGateway\Controllers;
 
-use GusviraDigital\GdpPaymentGateway\Support\Providers;
-use GusviraDigital\GdpPaymentGateway\Libraries\PaymentResponse;
-use GusviraDigital\GdpPaymentGateway\Support\PaymentStatus;
-use GusviraDigital\GdpPaymentGateway\Utilities\PaymentUtils;
-use GusviraDigital\GdpPaymentGateway\Utilities\SignatureVerifier;
-use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidPayloadException;
-use GusviraDigital\GdpPaymentGateway\Exceptions\VerificationFailedException;
 use Exception;
 use GusviraDigital\GdpPaymentGateway\Exceptions\GatewayException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidPayloadException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\VerificationFailedException;
+use GusviraDigital\GdpPaymentGateway\Libraries\PaymentResponse;
+use GusviraDigital\GdpPaymentGateway\Support\PaymentStatus;
+use GusviraDigital\GdpPaymentGateway\Support\Providers;
+use GusviraDigital\GdpPaymentGateway\Utilities\PaymentUtils;
+use GusviraDigital\GdpPaymentGateway\Utilities\SignatureVerifier;
 
 class XenditController extends PaymentController
 {
@@ -69,7 +69,7 @@ class XenditController extends PaymentController
         if (isset($params['item_details'])) {
             $xenditParams['item_details'] = $params['item_details'];
         }
-        
+
         $method = isset($params['method']) ? strtoupper((string) $params['method']) : '';
         if ($method !== '' && $method !== 'ALL' && $method !== 'XENDIT') {
             $xenditParams['payment_methods'] = [self::CHANNEL_ALIASES[$method] ?? $method];
@@ -87,6 +87,7 @@ class XenditController extends PaymentController
             if (strpos($e->getMessage(), 'payment method choices did not match') !== false) {
                 throw new GatewayException('Metode pembayaran tidak tersedia untuk akun ini.', 0, $e);
             }
+
             throw $e;
         }
     }

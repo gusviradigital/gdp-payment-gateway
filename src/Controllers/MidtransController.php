@@ -2,15 +2,15 @@
 
 namespace GusviraDigital\GdpPaymentGateway\Controllers;
 
-use GusviraDigital\GdpPaymentGateway\Support\Providers;
-use GusviraDigital\GdpPaymentGateway\Libraries\PaymentResponse;
-use GusviraDigital\GdpPaymentGateway\Gateways\MidtransCoreGateway;
-use GusviraDigital\GdpPaymentGateway\Utilities\SignatureVerifier;
-use GusviraDigital\GdpPaymentGateway\Utilities\PaymentUtils;
-use GusviraDigital\GdpPaymentGateway\Support\PaymentStatus;
+use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidParameterException;
 use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidPayloadException;
 use GusviraDigital\GdpPaymentGateway\Exceptions\VerificationFailedException;
-use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidParameterException;
+use GusviraDigital\GdpPaymentGateway\Gateways\MidtransCoreGateway;
+use GusviraDigital\GdpPaymentGateway\Libraries\PaymentResponse;
+use GusviraDigital\GdpPaymentGateway\Support\PaymentStatus;
+use GusviraDigital\GdpPaymentGateway\Support\Providers;
+use GusviraDigital\GdpPaymentGateway\Utilities\PaymentUtils;
+use GusviraDigital\GdpPaymentGateway\Utilities\SignatureVerifier;
 
 class MidtransController extends PaymentController
 {
@@ -33,7 +33,7 @@ class MidtransController extends PaymentController
             $this->config['client_key'] ?? null,
             PaymentUtils::toBool($this->config['is_production'] ?? null)
         );
-        
+
         $program_name = $params['description'] ?? 'Payment';
         $order_id = $params['order_id'];
         $amount = $params['amount'];
@@ -65,12 +65,16 @@ class MidtransController extends PaymentController
             case 'bsi': // BSI Virtual Account
             case 'other_va': // Other Banks
                 $bank_code = $method;
-                
+
                 // Normalisasi kode bank Midtrans
-                if ($method === 'cimb_niaga') $bank_code = 'cimb';
+                if ($method === 'cimb_niaga') {
+                    $bank_code = 'cimb';
+                }
                 // Midtrans menggunakan BNI (atau Permata/Mandiri) untuk menerima jaringan bank lain (ALTO/Prima/ATM Bersama)
-                if ($method === 'other_va') $bank_code = 'bni'; 
-                
+                if ($method === 'other_va') {
+                    $bank_code = 'bni';
+                }
+
                 $chargeParams['payment_type'] = ($method === 'permata') ? 'permata' : 'bank_transfer';
                 if ($method !== 'permata') {
                     $chargeParams['bank_transfer'] = ['bank' => $bank_code];
@@ -89,14 +93,14 @@ class MidtransController extends PaymentController
                 $chargeParams['payment_type'] = 'gopay';
                 $chargeParams['gopay'] = [
                     'enable_callback' => true,
-                    'callback_url' => $params['return_url'] ?? ($this->config['return_url'] ?? '')
+                    'callback_url' => $params['return_url'] ?? ($this->config['return_url'] ?? ''),
                 ];
                 break;
 
             case 'shopeepay':
                 $chargeParams['payment_type'] = 'shopeepay';
                 $chargeParams['shopeepay'] = [
-                    'callback_url' => $params['return_url'] ?? ($this->config['return_url'] ?? '')
+                    'callback_url' => $params['return_url'] ?? ($this->config['return_url'] ?? ''),
                 ];
                 break;
 
@@ -130,20 +134,20 @@ class MidtransController extends PaymentController
             case 'gopay_dynamic_qris':
             case 'gopay_static_qris':
                 $chargeParams['payment_type'] = 'qris';
-                
+
                 // Mengambil acquirer secara dinamis dari $params atau $config
                 $acquirer = $params['qris_acquirer'] ?? ($this->config['qris_acquirer'] ?? null);
-                
+
                 // Jika acquirer di-set, tambahkan ke payload
                 if (!empty($acquirer)) {
                     $chargeParams['qris'] = ['acquirer' => $acquirer];
                 }
                 break;
-            
+
             case 'akulaku':
                 $chargeParams['payment_type'] = 'akulaku';
                 break;
-                
+
             case 'kredivo':
                 $chargeParams['payment_type'] = 'kredivo';
                 break;
@@ -165,14 +169,14 @@ class MidtransController extends PaymentController
         $paymentUrl = '';
         $reference = $order_id;
         $status = $result->transaction_status ?? 'pending';
-        
+
         $actions = [];
         if (isset($result->actions)) {
             foreach ($result->actions as $action) {
                 // Simpan setiap action secara asosiatif
                 $actions[$action->name] = [
                     'method' => $action->method ?? 'GET',
-                    'url'    => $action->url
+                    'url' => $action->url,
                 ];
 
                 // Prioritas penentuan paymentUrl utama berdasarkan metode yang dipilih
@@ -196,7 +200,7 @@ class MidtransController extends PaymentController
                 }
             }
         }
-        
+
         return new PaymentResponse($paymentUrl, $reference, $status, (array) $result, $actions);
     }
 
@@ -245,6 +249,7 @@ class MidtransController extends PaymentController
                 if ($fraudStatus === 'deny') {
                     return PaymentStatus::FAILED;
                 }
+
                 return PaymentStatus::SUCCESS;
 
             case 'settlement':
@@ -276,7 +281,7 @@ class MidtransController extends PaymentController
     public function prepareTransientData(PaymentResponse $response, array $baseData): array
     {
         $data = parent::prepareTransientData($response, $baseData);
-        
+
         // Ekstrak qr_string dari payload jika ada (misal untuk QRIS AirPay Shopee)
         if (!empty($response->payload['qr_string'])) {
             $data['qr_string'] = $response->payload['qr_string'];

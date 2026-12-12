@@ -9,6 +9,7 @@ if (!function_exists('gdp_payment_get_active_channels')) {
     function gdp_payment_get_active_channels(array $config, string $baseImgUrl = '/assets/images/payment/'): object
     {
         $registry = new PaymentChannelRegistry($config, $baseImgUrl);
+
         return $registry->getActiveChannels();
     }
 }
