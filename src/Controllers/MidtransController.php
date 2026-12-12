@@ -2,21 +2,27 @@
 
 namespace GusviraDigital\GdpPaymentGateway\Controllers;
 
+use GusviraDigital\GdpPaymentGateway\Support\Providers;
 use GusviraDigital\GdpPaymentGateway\Libraries\PaymentResponse;
 use GusviraDigital\GdpPaymentGateway\Gateways\MidtransCoreGateway;
 use GusviraDigital\GdpPaymentGateway\Utilities\SignatureVerifier;
-use Exception;
+use GusviraDigital\GdpPaymentGateway\Utilities\PaymentUtils;
+use GusviraDigital\GdpPaymentGateway\Support\PaymentStatus;
+use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidPayloadException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\VerificationFailedException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidParameterException;
 
 class MidtransController extends PaymentController
 {
     public function __construct(array $config)
     {
-        parent::__construct('midtrans', $config);
+        parent::__construct(Providers::MIDTRANS, $config);
     }
 
     public function createTransaction(array $params): PaymentResponse
     {
-        $method = $params['method'] ?? 'snap';
+        $params = PaymentUtils::validateTransactionParams($params);
+        $method = strtolower((string) ($params['method'] ?? 'snap'));
 
         if ($method === 'snap') {
             return parent::createTransaction($params);
@@ -25,7 +31,7 @@ class MidtransController extends PaymentController
         $core = new MidtransCoreGateway(
             $this->config['server_key'] ?? null,
             $this->config['client_key'] ?? null,
-            $this->config['is_production'] ?? null
+            PaymentUtils::toBool($this->config['is_production'] ?? null)
         );
         
         $program_name = $params['description'] ?? 'Payment';
@@ -39,6 +45,13 @@ class MidtransController extends PaymentController
                 'gross_amount' => $amount,
             ],
         ];
+
+        if (!empty($params['customer_details']) && is_array($params['customer_details'])) {
+            $chargeParams['customer_details'] = $params['customer_details'];
+        }
+        if (!empty($params['item_details']) && is_array($params['item_details'])) {
+            $chargeParams['item_details'] = $params['item_details'];
+        }
 
         switch ($method) {
             case 'bca':
@@ -98,14 +111,15 @@ class MidtransController extends PaymentController
 
             case 'credit_card':
             case 'amex':
-                $chargeParams['payment_type'] = 'credit_card';
                 // Credit Card via Core API WAJIB membutuhkan token_id yang dikirim dari frontend (Midtrans.js)
-                if (!empty($params['token_id'])) {
-                    $chargeParams['credit_card'] = [
-                        'token_id' => $params['token_id'],
-                        'authentication' => true, // Mengaktifkan 3D Secure
-                    ];
+                if (empty($params['token_id'])) {
+                    throw new InvalidParameterException('Pembayaran kartu kredit Midtrans membutuhkan token_id dari Midtrans.js.');
                 }
+                $chargeParams['payment_type'] = 'credit_card';
+                $chargeParams['credit_card'] = [
+                    'token_id' => (string) $params['token_id'],
+                    'authentication' => true, // Mengaktifkan 3D Secure
+                ];
                 break;
 
             case 'dana':
@@ -144,7 +158,7 @@ class MidtransController extends PaymentController
                 break;
 
             default:
-                throw new Exception("Metode pembayaran Midtrans tidak dikenali: $method");
+                throw new InvalidParameterException("Metode pembayaran Midtrans tidak dikenali: {$method}");
         }
 
         $result = $core->charge($chargeParams);
@@ -188,37 +202,75 @@ class MidtransController extends PaymentController
 
     public function handleCallback($payload, array $headers = []): array
     {
-        $params = is_string($payload) ? json_decode($payload, true) : (array)$payload;
+        $params = $this->decodePayload($payload);
 
-        $order_id = $params['order_id'] ?? '';
-        $status_code = $params['status_code'] ?? '';
-        $gross_amount = $params['gross_amount'] ?? '';
-        $signature_key = $params['signature_key'] ?? '';
-        $transaction_status = $params['transaction_status'] ?? '';
+        $orderId = (string) ($params['order_id'] ?? '');
+        $statusCode = (string) ($params['status_code'] ?? '');
+        $grossAmount = (string) ($params['gross_amount'] ?? '');
+        $signatureKey = (string) ($params['signature_key'] ?? '');
 
-        if (empty($order_id) || empty($signature_key)) {
-            throw new Exception("Invalid Midtrans Notification Payload");
+        if ($orderId === '' || $statusCode === '' || $grossAmount === '' || $signatureKey === '') {
+            throw new InvalidPayloadException('Payload notifikasi Midtrans tidak lengkap.');
         }
 
-        $serverKey = $this->config['server_key'] ?? '';
-        
-        if (!SignatureVerifier::verifyMidtrans($order_id, $status_code, $gross_amount, $serverKey, $signature_key)) {
-            throw new Exception("Midtrans Invalid Signature");
+        $serverKey = (string) ($this->config['server_key'] ?? '');
+
+        // gross_amount ikut ditandatangani, sehingga nominal di hasil callback dapat dipercaya.
+        if (!SignatureVerifier::verifyMidtrans($orderId, $statusCode, $grossAmount, $serverKey, $signatureKey)) {
+            throw new VerificationFailedException('Signature notifikasi Midtrans tidak valid.');
         }
 
-        $status = 'pending';
-        if ($transaction_status === 'capture' || $transaction_status === 'settlement') {
-            $status = 'success';
-        } else if ($transaction_status === 'cancel' || $transaction_status === 'deny' || $transaction_status === 'expire') {
-            $status = 'failed';
-        }
+        $status = self::mapStatus(
+            (string) ($params['transaction_status'] ?? ''),
+            (string) ($params['fraud_status'] ?? '')
+        );
 
-        return [
-            'status' => 'success',
-            'transaction_status' => $status,
-            'order_id' => $order_id,
-            'raw_response' => $params
-        ];
+        return $this->callbackResult($status, $orderId, $grossAmount, $params, [
+            'currency' => (string) ($params['currency'] ?? 'IDR'),
+            'reference' => isset($params['transaction_id']) ? (string) $params['transaction_id'] : null,
+        ]);
+    }
+
+    /**
+     * @see https://docs.midtrans.com/docs/https-notification-webhooks
+     */
+    private static function mapStatus(string $transactionStatus, string $fraudStatus): string
+    {
+        switch ($transactionStatus) {
+            case 'capture':
+                // Kartu kredit: capture dengan fraud_status "challenge" masih harus direview manual.
+                if ($fraudStatus === 'challenge') {
+                    return PaymentStatus::PENDING;
+                }
+                if ($fraudStatus === 'deny') {
+                    return PaymentStatus::FAILED;
+                }
+                return PaymentStatus::SUCCESS;
+
+            case 'settlement':
+                return $fraudStatus === 'deny' ? PaymentStatus::FAILED : PaymentStatus::SUCCESS;
+
+            case 'pending':
+            case 'authorize':
+                return PaymentStatus::PENDING;
+
+            case 'deny':
+            case 'cancel':
+            case 'failure':
+                return PaymentStatus::FAILED;
+
+            case 'expire':
+                return PaymentStatus::EXPIRED;
+
+            case 'refund':
+            case 'partial_refund':
+            case 'chargeback':
+            case 'partial_chargeback':
+                return PaymentStatus::REFUNDED;
+
+            default:
+                return PaymentStatus::UNKNOWN;
+        }
     }
 
     public function prepareTransientData(PaymentResponse $response, array $baseData): array

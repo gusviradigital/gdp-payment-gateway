@@ -2,18 +2,28 @@
 
 namespace GusviraDigital\GdpPaymentGateway\Controllers;
 
+use GusviraDigital\GdpPaymentGateway\Support\Providers;
+use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidPayloadException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\VerificationFailedException;
+use GusviraDigital\GdpPaymentGateway\Gateways\PaypalGateway;
+use GusviraDigital\GdpPaymentGateway\Libraries\PaymentFactory;
 use GusviraDigital\GdpPaymentGateway\Libraries\PaymentResponse;
-use Exception;
+use GusviraDigital\GdpPaymentGateway\Support\PaymentStatus;
+use GusviraDigital\GdpPaymentGateway\Utilities\PaymentUtils;
+use GusviraDigital\GdpPaymentGateway\Utilities\PaypalWebhookVerifier;
+use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidConfigException;
 
 class PaypalController extends PaymentController
 {
     public function __construct(array $config)
     {
-        parent::__construct('paypal', $config);
+        parent::__construct(Providers::PAYPAL, $config);
     }
 
     public function createTransaction(array $params): PaymentResponse
     {
+        $params = PaymentUtils::validateTransactionParams($params);
+
         $paypalParams = [
             'order_id' => $params['order_id'],
             'amount' => $params['amount'],
@@ -27,8 +37,24 @@ class PaypalController extends PaymentController
         if (isset($params['cancel_url'])) {
             $paypalParams['cancel_url'] = $params['cancel_url'];
         }
-        
+
         return parent::createTransaction($paypalParams);
+    }
+
+    /**
+     * Capture order setelah pembeli menyetujui pembayaran di PayPal.
+     *
+     * @param string $paypalOrderId Nilai ?token= pada return_url, atau resource.id dari webhook CHECKOUT.ORDER.APPROVED
+     * @see PaypalGateway::captureOrder()
+     */
+    public function captureOrder(string $paypalOrderId): array
+    {
+        $gateway = PaymentFactory::create($this->provider, $this->config);
+        if (!$gateway instanceof PaypalGateway) {
+            throw new InvalidConfigException('Gateway PayPal tidak tersedia.');
+        }
+
+        return $gateway->captureOrder($paypalOrderId);
     }
 
     public function prepareTransientData(PaymentResponse $response, array $baseData): array
@@ -39,7 +65,7 @@ class PaypalController extends PaymentController
             $data['checkout_url'] = $response->paymentUrl;
             $data['payment_url'] = $response->paymentUrl;
         }
-        
+
         if (isset($response->reference)) {
             $data['paypal_order_id'] = $response->reference;
         }
@@ -47,44 +73,82 @@ class PaypalController extends PaymentController
         return $data;
     }
 
+    /**
+     * Membutuhkan config: client_id, client_secret, webhook_id, sandbox_mode.
+     * Payload WAJIB raw body (string) karena verifikasi PayPal memakai body asli.
+     *
+     * Catatan: amount pada hasil callback dalam mata uang PayPal (USD), bukan IDR.
+     */
     public function handleCallback($payload, array $headers = []): array
     {
-        $params = is_string($payload) ? json_decode($payload, true) : (array)$payload;
-        
-        $eventType = $params['event_type'] ?? '';
-        $resource = $params['resource'] ?? [];
-        
-        $status = 'pending';
-        // Status webhook PayPal yang sering ditemui
-        if ($eventType === 'PAYMENT.CAPTURE.COMPLETED' || $eventType === 'CHECKOUT.ORDER.APPROVED') {
-            $status = 'success';
-        } elseif ($eventType === 'PAYMENT.CAPTURE.DENIED' || $eventType === 'PAYMENT.CAPTURE.REFUNDED' || $eventType === 'PAYMENT.CAPTURE.DECLINED') {
-            $status = 'failed';
-        }
-        
-        $orderId = '';
-        if (isset($resource['custom_id'])) {
-            $orderId = $resource['custom_id'];
-        } elseif (isset($resource['purchase_units'][0]['custom_id'])) {
-            $orderId = $resource['purchase_units'][0]['custom_id'];
+        if (!is_string($payload) || $payload === '') {
+            throw new InvalidPayloadException('Webhook PayPal harus diberikan sebagai raw body (string), mis. file_get_contents(\'php://input\').');
         }
 
-        if (empty($orderId)) {
-            // Beberapa event mungkin tidak memiliki custom_id langsung di resource
-            // Jika ini terjadi, kembalikan saja sukses HTTP agar PayPal tidak mencoba mengirim ulang terus-menerus
+        $headers = PaymentUtils::normalizeHeaders($headers);
+
+        if (!$this->createWebhookVerifier()->verify($payload, $headers)) {
+            throw new VerificationFailedException('Signature webhook PayPal tidak valid.');
+        }
+
+        $params = $this->decodePayload($payload);
+        $eventType = (string) ($params['event_type'] ?? '');
+        $resource = is_array($params['resource'] ?? null) ? $params['resource'] : [];
+        $firstUnit = $resource['purchase_units'][0] ?? [];
+
+        $orderId = (string) ($resource['custom_id'] ?? $firstUnit['custom_id'] ?? '');
+        if ($orderId === '') {
+            // Event tanpa custom_id (mis. event akun) tidak terkait pesanan; balas 200 agar tidak dikirim ulang.
             return [
-                'status' => 'success',
-                'transaction_status' => 'unknown',
-                'order_id' => '',
-                'raw_response' => $params
+                'status' => 'ignored',
+                'provider' => $this->provider,
+                'message' => "Event PayPal '{$eventType}' tidak memiliki custom_id.",
             ];
         }
 
-        return [
-            'status' => 'success',
-            'transaction_status' => $status,
-            'order_id' => $orderId,
-            'raw_response' => $params
-        ];
+        $amount = $resource['amount'] ?? $firstUnit['amount'] ?? [];
+
+        return $this->callbackResult(self::mapEvent($eventType), $orderId, $amount['value'] ?? null, $params, [
+            'currency' => (string) ($amount['currency_code'] ?? 'USD'),
+            'reference' => isset($resource['id']) ? (string) $resource['id'] : null,
+            'event_type' => $eventType,
+            // Order sudah disetujui pembeli tetapi BELUM dibayar; panggil captureOrder(reference).
+            'requires_capture' => $eventType === 'CHECKOUT.ORDER.APPROVED',
+        ]);
+    }
+
+    protected function createWebhookVerifier(): PaypalWebhookVerifier
+    {
+        return new PaypalWebhookVerifier(
+            (string) ($this->config['client_id'] ?? ''),
+            (string) ($this->config['client_secret'] ?? ''),
+            (string) ($this->config['webhook_id'] ?? ''),
+            !empty($this->config['sandbox_mode'])
+        );
+    }
+
+    private static function mapEvent(string $eventType): string
+    {
+        switch ($eventType) {
+            case 'PAYMENT.CAPTURE.COMPLETED':
+                return PaymentStatus::SUCCESS;
+
+            // APPROVED bukan berarti dana diterima — order masih harus di-capture.
+            case 'CHECKOUT.ORDER.APPROVED':
+            case 'PAYMENT.CAPTURE.PENDING':
+                return PaymentStatus::PENDING;
+
+            case 'PAYMENT.CAPTURE.DENIED':
+            case 'PAYMENT.CAPTURE.DECLINED':
+            case 'CHECKOUT.PAYMENT-APPROVAL.REVERSED':
+                return PaymentStatus::FAILED;
+
+            case 'PAYMENT.CAPTURE.REFUNDED':
+            case 'PAYMENT.CAPTURE.REVERSED':
+                return PaymentStatus::REFUNDED;
+
+            default:
+                return PaymentStatus::UNKNOWN;
+        }
     }
 }

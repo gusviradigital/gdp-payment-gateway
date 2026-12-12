@@ -2,18 +2,21 @@
 
 namespace GusviraDigital\GdpPaymentGateway\Controllers;
 
+use GusviraDigital\GdpPaymentGateway\Support\Providers;
 use GusviraDigital\GdpPaymentGateway\Libraries\PaymentResponse;
-use Exception;
+use GusviraDigital\GdpPaymentGateway\Utilities\PaymentUtils;
+use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidConfigException;
 
 class ManualController extends PaymentController
 {
     public function __construct(array $config)
     {
-        parent::__construct('manual', $config);
+        parent::__construct(Providers::MANUAL, $config);
     }
 
     public function createTransaction(array $params): PaymentResponse
     {
+        $params = PaymentUtils::validateTransactionParams($params);
         $accountIndex = $params['account_index'] ?? 0;
         $accounts = $this->config['accounts'] ?? [];
         
@@ -21,7 +24,7 @@ class ManualController extends PaymentController
             if (!empty($accounts)) {
                 $accountIndex = 0;
             } else {
-                throw new Exception("Rekening tujuan tidak tersedia di konfigurasi.");
+                throw new InvalidConfigException("Rekening tujuan tidak tersedia di konfigurasi.");
             }
         }
         
@@ -47,6 +50,10 @@ class ManualController extends PaymentController
 
     public function handleCallback($payload, array $headers = []): array
     {
-        return ['status' => 'ignored', 'message' => 'Manual payment has no callback'];
+        return [
+            'status' => 'ignored',
+            'provider' => $this->provider,
+            'message' => 'Pembayaran manual tidak memiliki callback.',
+        ];
     }
 }

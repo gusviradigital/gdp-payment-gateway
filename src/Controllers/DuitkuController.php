@@ -2,24 +2,31 @@
 
 namespace GusviraDigital\GdpPaymentGateway\Controllers;
 
+use GusviraDigital\GdpPaymentGateway\Support\Providers;
 use GusviraDigital\GdpPaymentGateway\Libraries\PaymentResponse;
-use Exception;
+use GusviraDigital\GdpPaymentGateway\Support\PaymentStatus;
+use GusviraDigital\GdpPaymentGateway\Utilities\PaymentUtils;
+use GusviraDigital\GdpPaymentGateway\Utilities\SignatureVerifier;
+use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidPayloadException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\VerificationFailedException;
 
 class DuitkuController extends PaymentController
 {
     public function __construct(array $config)
     {
-        parent::__construct('duitku', $config);
+        parent::__construct(Providers::DUITKU, $config);
     }
  
     public function createTransaction(array $params): PaymentResponse
     {
+        $params = PaymentUtils::validateTransactionParams($params);
+
         $duitkuParams = [
             'order_id' => $params['order_id'],
             'amount' => $params['amount'],
             'method' => strtoupper($params['method'] ?? ''),
             'customer_details' => $params['customer_details'] ?? [],
-            'description' => 'Payment ' . ($params['description'] ?? ''),
+            'description' => $params['description'] ?? 'Payment ' . $params['order_id'],
         ];
         
         if (isset($params['return_url'])) {
@@ -51,40 +58,47 @@ class DuitkuController extends PaymentController
         return $data;
     }
 
+    /**
+     * Duitku mengirim callback sebagai application/x-www-form-urlencoded.
+     * Payload boleh berupa raw body (string) atau $_POST (array).
+     */
     public function handleCallback($payload, array $headers = []): array
     {
-        $params = is_string($payload) ? json_decode($payload, true) : (array)$payload;
-        
-        $merchantCode = $this->config['merchant_code'] ?? '';
-        $apiKey = $this->config['api_key'] ?? '';
-        
-        $amount = $params['amount'] ?? '';
-        $merchantOrderId = $params['merchantOrderId'] ?? '';
-        $signature = $params['signature'] ?? '';
-        $resultCode = $params['resultCode'] ?? '';
+        $params = $this->decodePayload($payload);
 
-        if (empty($merchantOrderId) || empty($signature)) {
-             throw new Exception("Invalid Duitku Notification");
+        $merchantCode = (string) ($this->config['merchant_code'] ?? '');
+        $apiKey = (string) ($this->config['api_key'] ?? '');
+
+        $amount = (string) ($params['amount'] ?? '');
+        $merchantOrderId = (string) ($params['merchantOrderId'] ?? '');
+        $signature = (string) ($params['signature'] ?? '');
+
+        if ($merchantOrderId === '' || $amount === '' || $signature === '') {
+            throw new InvalidPayloadException('Payload notifikasi Duitku tidak lengkap.');
         }
 
-        $expectedSignature = md5($merchantCode . $amount . $merchantOrderId . $apiKey);
+        // amount ikut ditandatangani, sehingga nominal di hasil callback dapat dipercaya.
+        if (!SignatureVerifier::verifyDuitku($merchantCode, $amount, $merchantOrderId, $apiKey, $signature)) {
+            throw new VerificationFailedException('Signature notifikasi Duitku tidak valid.');
+        }
 
-        if ($expectedSignature !== $signature) {
-            throw new Exception("Invalid Duitku signature");
+        if (isset($params['merchantCode']) && !hash_equals($merchantCode, (string) $params['merchantCode'])) {
+            throw new VerificationFailedException('merchantCode notifikasi Duitku tidak sesuai.');
         }
-        
-        $status = 'pending';
-        if ($resultCode === '00') {
-             $status = 'success';
-        } else if ($resultCode === '01') {
-             $status = 'failed';
+
+        switch ((string) ($params['resultCode'] ?? '')) {
+            case '00':
+                $status = PaymentStatus::SUCCESS;
+                break;
+            case '01':
+                $status = PaymentStatus::FAILED;
+                break;
+            default:
+                $status = PaymentStatus::UNKNOWN;
         }
-        
-        return [
-            'status' => 'success',
-            'transaction_status' => $status,
-            'order_id' => $merchantOrderId,
-            'raw_response' => $params
-        ];
+
+        return $this->callbackResult($status, $merchantOrderId, $amount, $params, [
+            'reference' => isset($params['reference']) ? (string) $params['reference'] : null,
+        ]);
     }
 }

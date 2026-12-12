@@ -8,6 +8,8 @@ use Duitku\Api;
 use Duitku\Pop;
 use Duitku\Config;
 use Exception;
+use GusviraDigital\GdpPaymentGateway\Exceptions\GatewayException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\PaymentExceptionInterface;
 
 class DuitkuGateway implements PaymentGatewayInterface
 {
@@ -51,7 +53,7 @@ class DuitkuGateway implements PaymentGatewayInterface
             'productDetails'    => $params['description'] ?? 'Payment',
             'email'             => $params['customer_details']['email'] ?? '',
             'phoneNumber'       => $params['customer_details']['phone'] ?? '',
-            'customerVaName'    => ($params['customer_details']['first_name'] ?? '') . ' ' . ($params['customer_details']['last_name'] ?? ''),
+            'customerVaName'    => trim(($params['customer_details']['first_name'] ?? '') . ' ' . ($params['customer_details']['last_name'] ?? '')),
             'callbackUrl'       => $params['callback_url'] ?? $this->callbackUrl,
             'returnUrl'         => $params['return_url'] ?? $this->returnUrl,
             'expiryPeriod'      => 1440,
@@ -60,13 +62,13 @@ class DuitkuGateway implements PaymentGatewayInterface
 
         $result = $this->createInvoice($duitkuParams);
 
-        if (!$result['success'] && isset($result['statusMessage'])) {
-             throw new Exception("Duitku Error: " . $result['statusMessage']);
+        if (empty($result['success']) || empty($result['paymentUrl'])) {
+            throw new GatewayException('Duitku Error: ' . ($result['statusMessage'] ?? $result['Message'] ?? 'Gagal membuat invoice.'));
         }
-        
+
         return new PaymentResponse(
-            $result['paymentUrl'] ?? '#',
-            $result['reference'] ?? $params['order_id'],
+            (string) $result['paymentUrl'],
+            (string) ($result['reference'] ?? $params['order_id']),
             'PENDING',
             $result
         );
@@ -104,19 +106,21 @@ class DuitkuGateway implements PaymentGatewayInterface
                 $response = Api::createInvoice($finalParams, $this->duitkuConfig);
             }
 
-            $result = json_decode($response, true);
+            $result = json_decode((string) $response, true);
 
-            if (json_last_error() !== JSON_ERROR_NONE) {
-                throw new Exception('Invalid JSON response from Duitku: ' . $response);
+            if (!is_array($result)) {
+                // Raw response tidak disertakan di pesan agar tidak bocor ke pengguna; catat di log server.
+                error_log('[gdp-payment-gateway] Respons Duitku bukan JSON: ' . substr((string) $response, 0, 500));
+                throw new GatewayException('Respons Duitku tidak valid.');
             }
 
-            if (isset($result['paymentUrl'])) {
-                 $result['success'] = true;
-            } else {
-                 $result['success'] = false;
-            }
+            $result['success'] = !empty($result['paymentUrl']);
 
             return $result;
+
+        } catch (PaymentExceptionInterface $e) {
+
+            throw $e;
 
         } catch (Exception $e) {
             return [

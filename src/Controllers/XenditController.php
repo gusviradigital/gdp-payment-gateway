@@ -2,75 +2,90 @@
 
 namespace GusviraDigital\GdpPaymentGateway\Controllers;
 
+use GusviraDigital\GdpPaymentGateway\Support\Providers;
 use GusviraDigital\GdpPaymentGateway\Libraries\PaymentResponse;
+use GusviraDigital\GdpPaymentGateway\Support\PaymentStatus;
+use GusviraDigital\GdpPaymentGateway\Utilities\PaymentUtils;
+use GusviraDigital\GdpPaymentGateway\Utilities\SignatureVerifier;
+use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidPayloadException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\VerificationFailedException;
 use Exception;
+use GusviraDigital\GdpPaymentGateway\Exceptions\GatewayException;
 
 class XenditController extends PaymentController
 {
+    /**
+     * Kode metode dari aplikasi (gaya Xendit Invoice / Tripay) → channel code Xendit.
+     */
+    private const CHANNEL_ALIASES = [
+        'BCA_VIRTUAL_ACCOUNT' => 'BCA',
+        'BNI_VIRTUAL_ACCOUNT' => 'BNI',
+        'BRI_VIRTUAL_ACCOUNT' => 'BRI',
+        'MANDIRI_VIRTUAL_ACCOUNT' => 'MANDIRI',
+        'PERMATA_VIRTUAL_ACCOUNT' => 'PERMATA',
+        'BSI_VIRTUAL_ACCOUNT' => 'BSI',
+        'BJB_VIRTUAL_ACCOUNT' => 'BJB',
+        'CIMB_VIRTUAL_ACCOUNT' => 'CIMB',
+        'BNC_VIRTUAL_ACCOUNT' => 'BNC',
+        'HANA_VIRTUAL_ACCOUNT' => 'HANA',
+        'MUAMALAT_VIRTUAL_ACCOUNT' => 'MUAMALAT',
+        'BSS_VIRTUAL_ACCOUNT' => 'SAHABAT_SAMPOERNA',
+        'CARDS' => 'CREDIT_CARD',
+        'MANDIRIVA' => 'MANDIRI',
+        'BNIVA' => 'BNI',
+        'BRIVA' => 'BRI',
+        'PERMATAVA' => 'PERMATA',
+        'BCAVA' => 'BCA',
+        'CIMBVA' => 'CIMB',
+        'BSIVA' => 'BSI',
+    ];
+
+    /** Field tambahan yang diteruskan apa adanya ke gateway. */
+    private const FORWARDED_FIELDS = [
+        'return_url',
+        'token_id',
+        'authentication_id',
+        'card_last_four',
+        'card_expiry',
+        'cashtag',
+    ];
+
     public function __construct(array $config)
     {
-        parent::__construct('xendit', $config);
+        parent::__construct(Providers::XENDIT, $config);
     }
 
     public function createTransaction(array $params): PaymentResponse
     {
+        $params = PaymentUtils::validateTransactionParams($params);
+
         $xenditParams = [
             'order_id' => $params['order_id'],
             'amount' => $params['amount'],
             'customer_details' => $params['customer_details'] ?? [],
-            'description' => 'Payment ' . ($params['description'] ?? ''),
+            'description' => $params['description'] ?? 'Payment ' . $params['order_id'],
         ];
-        
-        if (isset($params['method']) && $params['method'] !== 'all' && $params['method'] !== 'xendit') {
-             $methodCode = strtoupper($params['method']);
-             
-             $aliases = [
-                  'BCA_VIRTUAL_ACCOUNT' => 'BCA',
-                  'BNI_VIRTUAL_ACCOUNT' => 'BNI',
-                  'BRI_VIRTUAL_ACCOUNT' => 'BRI',
-                  'MANDIRI_VIRTUAL_ACCOUNT' => 'MANDIRI',
-                  'PERMATA_VIRTUAL_ACCOUNT' => 'PERMATA',
-                  'BSI_VIRTUAL_ACCOUNT' => 'BSI',
-                  'BJB_VIRTUAL_ACCOUNT' => 'BJB',
-                  'CIMB_VIRTUAL_ACCOUNT' => 'CIMB',
-                  'BNC_VIRTUAL_ACCOUNT' => 'BNC',
-                  'HANA_VIRTUAL_ACCOUNT' => 'HANA',
-                  'MUAMALAT_VIRTUAL_ACCOUNT' => 'MUAMALAT',
-                  'BSS_VIRTUAL_ACCOUNT' => 'SAHABAT_SAMPOERNA',
-                  'CARDS' => 'CREDIT_CARD',
-                  'MANDIRIVA' => 'MANDIRI',
-                  'BNIVA' => 'BNI',
-                  'BRIVA' => 'BRI',
-                  'PERMATAVA' => 'PERMATA',
-                  'BCAVA' => 'BCA',
-                  'CIMBVA' => 'CIMB',
-                  'BSIVA' => 'BSI',
-              ];
-             
-             if (isset($aliases[$methodCode])) {
-                 $methodCode = $aliases[$methodCode];
-             }
 
-             $xenditParams['payment_methods'] = [$methodCode];
-        }
-
-        if (isset($params['return_url'])) {
-            $xenditParams['return_url'] = $params['return_url'];
+        if (isset($params['item_details'])) {
+            $xenditParams['item_details'] = $params['item_details'];
         }
         
-        // Forward extra fields
-        if (isset($params['token_id'])) $xenditParams['token_id'] = $params['token_id'];
-        if (isset($params['authentication_id'])) $xenditParams['authentication_id'] = $params['authentication_id'];
-        if (isset($params['card_last_four'])) $xenditParams['card_last_four'] = $params['card_last_four'];
-        if (isset($params['card_expiry'])) $xenditParams['card_expiry'] = $params['card_expiry'];
-        if (isset($params['cashtag'])) $xenditParams['cashtag'] = $params['cashtag'];
+        $method = isset($params['method']) ? strtoupper((string) $params['method']) : '';
+        if ($method !== '' && $method !== 'ALL' && $method !== 'XENDIT') {
+            $xenditParams['payment_methods'] = [self::CHANNEL_ALIASES[$method] ?? $method];
+        }
 
+        foreach (self::FORWARDED_FIELDS as $field) {
+            if (isset($params[$field])) {
+                $xenditParams[$field] = $params[$field];
+            }
+        }
 
         try {
             return parent::createTransaction($xenditParams);
         } catch (Exception $e) {
             if (strpos($e->getMessage(), 'payment method choices did not match') !== false) {
-                throw new Exception("Metode pembayaran tidak tersedia untuk akun ini.");
+                throw new GatewayException('Metode pembayaran tidak tersedia untuk akun ini.', 0, $e);
             }
             throw $e;
         }
@@ -78,34 +93,87 @@ class XenditController extends PaymentController
 
     public function handleCallback($payload, array $headers = []): array
     {
-        $params = is_string($payload) ? json_decode($payload, true) : (array)$payload;
+        $headers = PaymentUtils::normalizeHeaders($headers);
 
+        // Token diverifikasi SEBELUM payload diproses. Token kosong di config = ditolak (fail-closed).
         $callbackToken = $headers['x-callback-token'] ?? '';
-        $expectedToken = $this->config['callback_token'] ?? '';
+        $expectedToken = (string) ($this->config['callback_token'] ?? '');
 
-        if (!empty($expectedToken) && $callbackToken !== $expectedToken) {
-            throw new Exception("Invalid Xendit callback token.");
+        if (!SignatureVerifier::verifyXendit($callbackToken, $expectedToken)) {
+            throw new VerificationFailedException('Callback token Xendit tidak valid.');
         }
 
-        $order_id = $params['external_id'] ?? '';
-        $xendit_status = $params['status'] ?? '';
+        $params = $this->decodePayload($payload);
 
-        if (empty($order_id)) {
-            throw new Exception("Invalid Request: No External ID");
+        // Webhook Payment Request (mode coreapi): {"event": "payment.succeeded", "data": {...}}
+        if (isset($params['event'], $params['data']) && is_array($params['data'])) {
+            $data = $params['data'];
+            $orderId = (string) ($data['reference_id'] ?? '');
+            if ($orderId === '') {
+                throw new InvalidPayloadException('Payload notifikasi Xendit tidak memiliki reference_id.');
+            }
+
+            return $this->callbackResult(
+                self::mapPaymentRequestStatus((string) ($data['status'] ?? '')),
+                $orderId,
+                $data['amount'] ?? null,
+                $params,
+                [
+                    'currency' => (string) ($data['currency'] ?? 'IDR'),
+                    'reference' => (string) ($data['payment_request_id'] ?? $data['id'] ?? ''),
+                ]
+            );
         }
 
-        $status = 'pending';
-        if ($xendit_status === 'PAID' || $xendit_status === 'SETTLED') {
-            $status = 'success';
-        } else if ($xendit_status === 'EXPIRED') {
-            $status = 'failed';
+        // Webhook Invoice (mode invoice)
+        $orderId = (string) ($params['external_id'] ?? '');
+        if ($orderId === '') {
+            throw new InvalidPayloadException('Payload notifikasi Xendit tidak memiliki external_id.');
         }
 
-        return [
-            'status' => 'success',
-            'transaction_status' => $status,
-            'order_id' => $order_id,
-            'raw_response' => $params
-        ];
+        return $this->callbackResult(
+            self::mapInvoiceStatus((string) ($params['status'] ?? '')),
+            $orderId,
+            $params['paid_amount'] ?? $params['amount'] ?? null,
+            $params,
+            [
+                'currency' => (string) ($params['currency'] ?? 'IDR'),
+                'reference' => isset($params['id']) ? (string) $params['id'] : null,
+            ]
+        );
+    }
+
+    private static function mapInvoiceStatus(string $status): string
+    {
+        switch (strtoupper($status)) {
+            case 'PAID':
+            case 'SETTLED':
+                return PaymentStatus::SUCCESS;
+            case 'PENDING':
+                return PaymentStatus::PENDING;
+            case 'EXPIRED':
+                return PaymentStatus::EXPIRED;
+            default:
+                return PaymentStatus::UNKNOWN;
+        }
+    }
+
+    private static function mapPaymentRequestStatus(string $status): string
+    {
+        switch (strtoupper($status)) {
+            case 'SUCCEEDED':
+                return PaymentStatus::SUCCESS;
+            case 'PENDING':
+            case 'AWAITING_CAPTURE':
+            case 'REQUIRES_ACTION':
+                return PaymentStatus::PENDING;
+            case 'FAILED':
+            case 'CANCELED':
+                return PaymentStatus::FAILED;
+            case 'EXPIRED':
+                return PaymentStatus::EXPIRED;
+            default:
+                return PaymentStatus::UNKNOWN;
+        }
     }
 }

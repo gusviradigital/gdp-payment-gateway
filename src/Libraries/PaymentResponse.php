@@ -2,6 +2,8 @@
 
 namespace GusviraDigital\GdpPaymentGateway\Libraries;
 
+use GusviraDigital\GdpPaymentGateway\Support\PaymentStatus;
+
 class PaymentResponse
 {
     /**
@@ -36,5 +38,39 @@ class PaymentResponse
         $this->status = $status;
         $this->payload = $payload;
         $this->actions = $actions;
+    }
+
+    /**
+     * Status awal dalam format baku (konstanta PaymentStatus).
+     * $status berisi status mentah dari gateway (mis. "PENDING", "pending", "REQUIRES_ACTION").
+     */
+    public function transactionStatus(): string
+    {
+        switch (strtoupper($this->status)) {
+            case 'PENDING':
+            case 'UNPAID':
+            case 'REQUIRES_ACTION':
+            case 'ACCEPTING_PAYMENTS':
+            case 'AUTHORIZE':
+                return PaymentStatus::PENDING;
+            case 'PAID':
+            case 'SETTLED':
+            case 'SETTLEMENT':
+            case 'CAPTURE':
+            case 'SUCCEEDED':
+            case 'COMPLETED':
+                return PaymentStatus::SUCCESS;
+            case 'EXPIRED':
+            case 'EXPIRE':
+                return PaymentStatus::EXPIRED;
+            case 'FAILED':
+            case 'FAILURE':
+            case 'DENY':
+            case 'CANCEL':
+            case 'CANCELED':
+                return PaymentStatus::FAILED;
+            default:
+                return PaymentStatus::UNKNOWN;
+        }
     }
 }

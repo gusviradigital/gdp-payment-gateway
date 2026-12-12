@@ -2,18 +2,15 @@
 
 namespace GusviraDigital\GdpPaymentGateway\Events;
 
-class PaymentExpired
-{
-    public string $orderId;
-    public ?string $transactionId;
-    public string $provider;
-    public array $rawResponse;
+use GusviraDigital\GdpPaymentGateway\Support\PaymentStatus;
 
-    public function __construct(string $orderId, ?string $transactionId, string $provider, array $rawResponse = [])
+/**
+ * Batas waktu pembayaran habis.
+ */
+class PaymentExpired extends PaymentEvent
+{
+    public function status(): string
     {
-        $this->orderId = $orderId;
-        $this->transactionId = $transactionId;
-        $this->provider = $provider;
-        $this->rawResponse = $rawResponse;
+        return PaymentStatus::EXPIRED;
     }
 }

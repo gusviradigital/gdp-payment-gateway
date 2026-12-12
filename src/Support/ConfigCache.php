@@ -2,29 +2,45 @@
 
 namespace GusviraDigital\GdpPaymentGateway\Support;
 
+/**
+ * Cache sederhana (memori + file) untuk data non-rahasia, mis. kurs mata uang.
+ *
+ * Default menyimpan file di direktori temp sistem (di luar webroot dan di luar vendor/).
+ * Ganti dengan ConfigCache::setPath() bila perlu. JANGAN simpan kunci rahasia di sini.
+ */
 class ConfigCache
 {
     private static array $cache = [];
-    private static string $cachePath = __DIR__ . '/../../cache/';
+    private static ?string $cachePath = null;
 
-    public static function setPath(string $path): void
+    public static function setPath(?string $path): void
     {
-        self::$cachePath = rtrim($path, '/') . '/';
-        if (!is_dir(self::$cachePath)) {
-            @mkdir(self::$cachePath, 0755, true);
-        }
+        self::$cachePath = ($path === null || trim($path) === '')
+            ? null
+            : rtrim($path, '/\\') . DIRECTORY_SEPARATOR;
     }
 
     public static function set(string $key, $value, int $ttl = 3600): void
     {
-        self::$cache[$key] = [
+        $entry = [
             'value' => $value,
-            'expires' => time() + $ttl
+            'expires' => time() + $ttl,
         ];
-        
-        if (is_dir(self::$cachePath)) {
-            $data = json_encode(self::$cache[$key]);
-            @file_put_contents(self::$cachePath . md5($key) . '.cache', $data);
+        self::$cache[$key] = $entry;
+
+        $dir = self::directory();
+        if ($dir === null) {
+            return;
+        }
+
+        // Tulis ke file sementara lalu rename agar pembaca tidak pernah melihat file setengah jadi.
+        $file = self::filePath($dir, $key);
+        $tmp = $file . '.' . bin2hex(random_bytes(4)) . '.tmp';
+        if (@file_put_contents($tmp, json_encode($entry), LOCK_EX) !== false) {
+            @chmod($tmp, 0640);
+            if (!@rename($tmp, $file)) {
+                @unlink($tmp);
+            }
         }
     }
 
@@ -37,10 +53,15 @@ class ConfigCache
             unset(self::$cache[$key]);
         }
 
-        $file = self::$cachePath . md5($key) . '.cache';
-        if (file_exists($file)) {
-            $data = json_decode(file_get_contents($file), true);
-            if ($data && time() <= $data['expires']) {
+        $dir = self::directory();
+        if ($dir === null) {
+            return $default;
+        }
+
+        $file = self::filePath($dir, $key);
+        if (is_file($file)) {
+            $data = json_decode((string) @file_get_contents($file), true);
+            if (is_array($data) && isset($data['expires']) && array_key_exists('value', $data) && time() <= $data['expires']) {
                 self::$cache[$key] = $data;
                 return $data['value'];
             }
@@ -53,9 +74,32 @@ class ConfigCache
     public static function delete(string $key): void
     {
         unset(self::$cache[$key]);
-        $file = self::$cachePath . md5($key) . '.cache';
-        if (file_exists($file)) {
-            @unlink($file);
+
+        $dir = self::directory();
+        if ($dir !== null) {
+            $file = self::filePath($dir, $key);
+            if (is_file($file)) {
+                @unlink($file);
+            }
         }
+    }
+
+    /**
+     * Direktori cache, dibuat bila belum ada. null = hanya cache memori.
+     */
+    private static function directory(): ?string
+    {
+        $dir = self::$cachePath ?? rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'gdp-payment-gateway' . DIRECTORY_SEPARATOR;
+
+        if (!is_dir($dir) && !@mkdir($dir, 0750, true) && !is_dir($dir)) {
+            return null;
+        }
+
+        return is_writable($dir) ? $dir : null;
+    }
+
+    private static function filePath(string $dir, string $key): string
+    {
+        return $dir . hash('sha256', $key) . '.cache';
     }
 }

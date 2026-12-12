@@ -35,10 +35,10 @@ Menggunakan pola desain **Factory Pattern** serta mengikuti standar penulisan ko
 - ✅ Satu antarmuka untuk mengelola banyak penyedia pembayaran
 - ✅ Penanganan notifikasi balik (callback/webhook) yang aman
 - ✅ Verifikasi tanda tangan untuk mencegah manipulasi data
-- ✅ Pencatatan riwayat transaksi untuk kebutuhan audit
-- ✅ Penyimpanan sementara konfigurasi guna meningkatkan kinerja
-- ✅ Dukungan peristiwa (event) saat status pembayaran berubah
-- ✅ Penanganan kesalahan khusus yang mudah dilacak
+- ✅ Status pembayaran baku untuk semua provider (`PaymentStatus`)
+- ✅ Pencatatan aktivitas webhook (opsional, data rahasia disamarkan)
+- ✅ Event saat status pembayaran berubah, siap diteruskan ke dispatcher framework
+- ✅ Hierarki exception dengan pesan yang aman ditampilkan ke pengguna
 - ✅ Sepenuhnya dapat disesuaikan dan diperluas
 
 ---
@@ -102,7 +102,15 @@ echo "URL Pembayaran: " . $response->paymentUrl;
 ```
 
 ### Penanganan Notifikasi Balik (Webhook)
-Gunakan `CallbackController` untuk memproses pembaruan status pembayaran yang dikirimkan secara otomatis oleh penyedia layanan pembayaran. Controller ini secara otomatis akan memverifikasi tanda tangan kriptografi (Signature) notifikasi sebelum memberikan respon.
+Gunakan `CallbackController` untuk memproses pembaruan status pembayaran yang dikirimkan secara otomatis oleh penyedia layanan pembayaran. Setiap notifikasi diverifikasi (signature/token) sebelum diproses. Jika kunci verifikasi belum dikonfigurasi, notifikasi ditolak.
+
+```php
+$result = (new CallbackController())->handle('midtrans', file_get_contents('php://input'), $config);
+// $result['transaction_status']: success | pending | failed | expired | refunded | unknown
+// Selalu cocokkan $result['amount'] dengan nominal pesanan Anda.
+```
+
+Lihat [Panduan Implementasi](docs/implementasi.md#5-menangani-webhook-callback) untuk contoh lengkap.
 
 ---
 
