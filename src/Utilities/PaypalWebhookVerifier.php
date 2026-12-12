@@ -2,9 +2,9 @@
 
 namespace GusviraDigital\GdpPaymentGateway\Utilities;
 
+use GusviraDigital\GdpPaymentGateway\Exceptions\GatewayException;
 use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidConfigException;
 use RuntimeException;
-use GusviraDigital\GdpPaymentGateway\Exceptions\GatewayException;
 
 /**
  * Verifikasi webhook PayPal melalui API resmi
@@ -107,6 +107,7 @@ class PaypalWebhookVerifier
         }
 
         $data = json_decode($response, true);
+
         return is_array($data) && ($data['verification_status'] ?? '') === 'SUCCESS';
     }
 

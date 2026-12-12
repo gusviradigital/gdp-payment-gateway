@@ -29,6 +29,7 @@ class SignatureVerifier
         }
 
         $expectedSignature = hash('sha512', $orderId . $statusCode . $grossAmount . $serverKey);
+
         return hash_equals($expectedSignature, $signatureToVerify);
     }
 
@@ -47,6 +48,7 @@ class SignatureVerifier
         }
 
         $expectedSignature = hash_hmac('sha256', $jsonPayload, $privateKey);
+
         return hash_equals($expectedSignature, $signatureToVerify);
     }
 
@@ -65,6 +67,7 @@ class SignatureVerifier
         }
 
         $expectedSignature = md5($merchantCode . $amount . $merchantOrderId . $apiKey);
+
         return hash_equals($expectedSignature, strtolower($signatureToVerify));
     }
 

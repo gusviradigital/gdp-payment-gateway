@@ -28,12 +28,14 @@ class TransactionLogger
     {
         if ($path === null || trim($path) === '') {
             self::$logPath = null;
+
             return;
         }
 
         $path = rtrim($path, '/\\') . DIRECTORY_SEPARATOR;
         if (!is_dir($path) && !@mkdir($path, 0750, true) && !is_dir($path)) {
             trigger_error("TransactionLogger: direktori log tidak dapat dibuat: {$path}", E_USER_WARNING);
+
             return;
         }
 
@@ -80,7 +82,7 @@ class TransactionLogger
             $safeProvider = preg_replace('/[^a-z0-9_-]/i', '', $provider) ?: 'general';
             $logFile = self::$logPath . 'payment-' . $safeProvider . '-' . date('Y-m-d') . '.log';
             $line = sprintf(
-                "[%s] %s: %s %s%s",
+                '[%s] %s: %s %s%s',
                 date('Y-m-d H:i:s'),
                 strtoupper($level),
                 str_replace(["\r", "\n"], ' ', $message),

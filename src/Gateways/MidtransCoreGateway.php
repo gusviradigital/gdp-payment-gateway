@@ -2,13 +2,13 @@
 
 namespace GusviraDigital\GdpPaymentGateway\Gateways;
 
+use Exception;
+use GusviraDigital\GdpPaymentGateway\Exceptions\GatewayException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidConfigException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\PaymentExceptionInterface;
 use Midtrans\Config;
 use Midtrans\CoreApi;
 use Midtrans\Transaction;
-use Exception;
-use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidConfigException;
-use GusviraDigital\GdpPaymentGateway\Exceptions\GatewayException;
-use GusviraDigital\GdpPaymentGateway\Exceptions\PaymentExceptionInterface;
 
 class MidtransCoreGateway
 {
@@ -40,9 +40,13 @@ class MidtransCoreGateway
         Config::$is3ds = true;
     }
 
+    /**
+     * @return mixed Objek respons Midtrans (stdClass)
+     */
     public function charge(array $params)
     {
         $this->configure();
+
         try {
             return CoreApi::charge($params);
         } catch (PaymentExceptionInterface $e) {
@@ -52,9 +56,13 @@ class MidtransCoreGateway
         }
     }
 
+    /**
+     * @return mixed Objek respons Midtrans (stdClass)
+     */
     public function status(string $orderId)
     {
         $this->configure();
+
         try {
             return Transaction::status($orderId);
         } catch (PaymentExceptionInterface $e) {
@@ -64,9 +72,13 @@ class MidtransCoreGateway
         }
     }
 
+    /**
+     * @return mixed Objek respons Midtrans (stdClass)
+     */
     public function cancel(string $orderId)
     {
         $this->configure();
+
         try {
             return Transaction::cancel($orderId);
         } catch (PaymentExceptionInterface $e) {
@@ -76,6 +88,9 @@ class MidtransCoreGateway
         }
     }
 
+    /**
+     * @return mixed Objek respons Midtrans (stdClass)
+     */
     public function refund(string $orderId, ?int $amount = null, string $reason = '')
     {
         $params = ['reason' => $reason];
@@ -84,6 +99,7 @@ class MidtransCoreGateway
         }
 
         $this->configure();
+
         try {
             return Transaction::refund($orderId, $params);
         } catch (PaymentExceptionInterface $e) {

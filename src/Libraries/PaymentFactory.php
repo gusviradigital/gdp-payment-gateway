@@ -4,13 +4,13 @@ namespace GusviraDigital\GdpPaymentGateway\Libraries;
 
 use GusviraDigital\GdpPaymentGateway\Contracts\PaymentGatewayInterface;
 use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidProviderException;
-use GusviraDigital\GdpPaymentGateway\Gateways\MidtransGateway;
-use GusviraDigital\GdpPaymentGateway\Gateways\XenditGateway;
-use GusviraDigital\GdpPaymentGateway\Gateways\TripayGateway;
 use GusviraDigital\GdpPaymentGateway\Gateways\DuitkuGateway;
+use GusviraDigital\GdpPaymentGateway\Gateways\MidtransGateway;
 use GusviraDigital\GdpPaymentGateway\Gateways\PaypalGateway;
-use GusviraDigital\GdpPaymentGateway\Utilities\PaymentUtils;
+use GusviraDigital\GdpPaymentGateway\Gateways\TripayGateway;
+use GusviraDigital\GdpPaymentGateway\Gateways\XenditGateway;
 use GusviraDigital\GdpPaymentGateway\Support\Providers;
+use GusviraDigital\GdpPaymentGateway\Utilities\PaymentUtils;
 
 class PaymentFactory
 {

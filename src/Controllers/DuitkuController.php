@@ -2,13 +2,13 @@
 
 namespace GusviraDigital\GdpPaymentGateway\Controllers;
 
-use GusviraDigital\GdpPaymentGateway\Support\Providers;
-use GusviraDigital\GdpPaymentGateway\Libraries\PaymentResponse;
-use GusviraDigital\GdpPaymentGateway\Support\PaymentStatus;
-use GusviraDigital\GdpPaymentGateway\Utilities\PaymentUtils;
-use GusviraDigital\GdpPaymentGateway\Utilities\SignatureVerifier;
 use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidPayloadException;
 use GusviraDigital\GdpPaymentGateway\Exceptions\VerificationFailedException;
+use GusviraDigital\GdpPaymentGateway\Libraries\PaymentResponse;
+use GusviraDigital\GdpPaymentGateway\Support\PaymentStatus;
+use GusviraDigital\GdpPaymentGateway\Support\Providers;
+use GusviraDigital\GdpPaymentGateway\Utilities\PaymentUtils;
+use GusviraDigital\GdpPaymentGateway\Utilities\SignatureVerifier;
 
 class DuitkuController extends PaymentController
 {
@@ -16,7 +16,7 @@ class DuitkuController extends PaymentController
     {
         parent::__construct(Providers::DUITKU, $config);
     }
- 
+
     public function createTransaction(array $params): PaymentResponse
     {
         $params = PaymentUtils::validateTransactionParams($params);
@@ -28,14 +28,13 @@ class DuitkuController extends PaymentController
             'customer_details' => $params['customer_details'] ?? [],
             'description' => $params['description'] ?? 'Payment ' . $params['order_id'],
         ];
-        
-        if (isset($params['return_url'])) {
-            $duitkuParams['return_url'] = $params['return_url'];
+
+        foreach (['return_url', 'callback_url', 'item_details', 'expiry_period'] as $field) {
+            if (isset($params[$field])) {
+                $duitkuParams[$field] = $params[$field];
+            }
         }
-        if (isset($params['callback_url'])) {
-            $duitkuParams['callback_url'] = $params['callback_url'];
-        }
-        
+
         return parent::createTransaction($duitkuParams);
     }
 
@@ -43,18 +42,22 @@ class DuitkuController extends PaymentController
     {
         $data = $baseData;
         $payload = $response->payload;
-        
-        if (isset($payload['va_number'])) {
-             $data['va_number'] = $payload['va_number'];
+
+        // Duitku mengembalikan vaNumber / qrString (camelCase)
+        $vaNumber = $payload['vaNumber'] ?? $payload['va_number'] ?? null;
+        if (!empty($vaNumber)) {
+            $data['va_number'] = $vaNumber;
         }
-        if (isset($payload['qr_string'])) {
-             $data['qr_url'] = $payload['qr_string']; 
+        $qrString = $payload['qrString'] ?? $payload['qr_string'] ?? null;
+        if (!empty($qrString)) {
+            $data['qr_string'] = $qrString;
+            $data['qr_url'] = $qrString; // kompatibilitas lama
         }
         if (isset($payload['paymentUrl'])) {
             $data['checkout_url'] = $payload['paymentUrl'];
             $data['payment_url'] = $payload['paymentUrl'];
         }
-        
+
         return $data;
     }
 

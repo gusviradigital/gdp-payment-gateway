@@ -2,27 +2,28 @@
 
 namespace GusviraDigital\GdpPaymentGateway\Gateways;
 
+use Exception;
 use GusviraDigital\GdpPaymentGateway\Contracts\PaymentGatewayInterface;
+use GusviraDigital\GdpPaymentGateway\Exceptions\GatewayException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidConfigException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidParameterException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\PaymentExceptionInterface;
 use GusviraDigital\GdpPaymentGateway\Libraries\PaymentResponse;
-use GusviraDigital\GdpPaymentGateway\Utilities\PaymentUtils;
 use GusviraDigital\GdpPaymentGateway\Support\PaymentStatus;
-use PaypalServerSdkLib\Environment;
+use GusviraDigital\GdpPaymentGateway\Utilities\PaymentUtils;
 use PaypalServerSdkLib\Authentication\ClientCredentialsAuthCredentialsBuilder;
-use PaypalServerSdkLib\PaypalServerSdkClientBuilder;
-use PaypalServerSdkLib\Models\Builders\OrderRequestBuilder;
-use PaypalServerSdkLib\Models\CheckoutPaymentIntent;
-use PaypalServerSdkLib\Models\Builders\PurchaseUnitRequestBuilder;
+use PaypalServerSdkLib\Environment;
 use PaypalServerSdkLib\Models\Builders\AmountWithBreakdownBuilder;
 use PaypalServerSdkLib\Models\Builders\OrderApplicationContextBuilder;
-use Exception;
-use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidParameterException;
-use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidConfigException;
-use GusviraDigital\GdpPaymentGateway\Exceptions\GatewayException;
-use GusviraDigital\GdpPaymentGateway\Exceptions\PaymentExceptionInterface;
+use PaypalServerSdkLib\Models\Builders\OrderRequestBuilder;
+use PaypalServerSdkLib\Models\Builders\PurchaseUnitRequestBuilder;
+use PaypalServerSdkLib\Models\CheckoutPaymentIntent;
+use PaypalServerSdkLib\PaypalServerSdkClient;
+use PaypalServerSdkLib\PaypalServerSdkClientBuilder;
 
 class PaypalGateway implements PaymentGatewayInterface
 {
-    private $client;
+    private PaypalServerSdkClient $client;
     private string $returnUrl;
     private string $cancelUrl;
     private string $appName;
@@ -46,7 +47,7 @@ class PaypalGateway implements PaymentGatewayInterface
         $this->appName = $appName ?? 'Payment Gateway';
 
         if (empty($clientId) || empty($clientSecret)) {
-            throw new InvalidConfigException("Kredensial PayPal (Client ID / Secret) belum dikonfigurasi.");
+            throw new InvalidConfigException('Kredensial PayPal (Client ID / Secret) belum dikonfigurasi.');
         }
 
         $environment = $isSandbox ? Environment::SANDBOX : Environment::PRODUCTION;
@@ -80,7 +81,7 @@ class PaypalGateway implements PaymentGatewayInterface
                 ->cancelUrl($cancelUrl)
                 ->returnUrl($returnUrl)
                 ->brandName($this->appName)
-                ->userAction("PAY_NOW")
+                ->userAction('PAY_NOW')
                 ->build();
 
             $amountBreakdown = AmountWithBreakdownBuilder::init('USD', $usdValue)->build();
@@ -97,18 +98,18 @@ class PaypalGateway implements PaymentGatewayInterface
 
             $collect = [
                 'body' => $orderRequest,
-                'prefer' => 'return=representation'
+                'prefer' => 'return=representation',
             ];
 
             $apiResponse = $ordersController->createOrder($collect);
 
             $statusCode = $apiResponse->getStatusCode();
             if ($statusCode !== 201 && $statusCode !== 200) {
-                throw new GatewayException("Gagal membuat Order PayPal. Status code: " . $statusCode);
+                throw new GatewayException('Gagal membuat Order PayPal. Status code: ' . $statusCode);
             }
 
             $order = $apiResponse->getResult();
-            
+
             $checkoutUrl = '';
             $links = $order->getLinks();
             if ($links) {
@@ -121,7 +122,7 @@ class PaypalGateway implements PaymentGatewayInterface
             }
 
             if (empty($checkoutUrl)) {
-                throw new GatewayException("Tidak dapat menemukan URL Approve PayPal.");
+                throw new GatewayException('Tidak dapat menemukan URL Approve PayPal.');
             }
 
             $orderArray = json_decode((string) json_encode($order), true) ?: [];
@@ -147,7 +148,7 @@ class PaypalGateway implements PaymentGatewayInterface
             throw $e;
 
         } catch (Exception $e) {
-            throw new GatewayException("Gagal membuat transaksi PayPal: " . $e->getMessage(), 0, $e);
+            throw new GatewayException('Gagal membuat transaksi PayPal: ' . $e->getMessage(), 0, $e);
         }
     }
 

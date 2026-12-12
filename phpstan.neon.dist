@@ -1,0 +1,16 @@
+parameters:
+    level: 6
+    paths:
+        - src
+        - tests
+    phpVersion: 70400
+    treatPhpDocTypesAsCertain: false
+    ignoreErrors:
+        # Payload gateway adalah array dinamis dari API pihak ketiga; tidak semua
+        # array diberi shape. Tipe lain (return, parameter, property) tetap wajib.
+        -
+            identifier: missingType.iterableValue
+        # Parameter $mode dipertahankan demi kompatibilitas konstruktor publik.
+        -
+            identifier: constructor.unusedParameter
+            path: src/Gateways/MidtransGateway.php

@@ -12,6 +12,7 @@
 - [Pemasangan](#pemasangan)
 - [Penggunaan Dasar](#penggunaan-dasar)
 - [Struktur Direktori](#struktur-direktori)
+- [Pengembangan](#pengembangan)
 - [Keamanan](#keamanan)
 - [Dukungan](#dukungan)
 - [Lisensi](#lisensi)
@@ -53,7 +54,7 @@ Menggunakan pola desain **Factory Pattern** serta mengikuti standar penulisan ko
 ---
 
 ## Persyaratan
-- PHP versi **7.4 | 8.0 | 8.1 | 8.2 | 8.3**
+- PHP versi **7.4 – 8.4**
 - Ekstensi PHP: `json`, `curl`
 
 ---
@@ -62,8 +63,10 @@ Menggunakan pola desain **Factory Pattern** serta mengikuti standar penulisan ko
 Gunakan Composer untuk memasang paket ini:
 
 ```bash
-composer require gusviradigital/gdp-payment-gateway
+composer require gusviradigital/gdp-payment-gateway:^2.0
 ```
+
+Semua dependensi memakai versi rilis stabil, jadi tidak perlu mengubah *minimum-stability* proyek Anda.
 
 ---
 
@@ -118,19 +121,43 @@ Lihat [Panduan Implementasi](docs/implementasi.md#5-menangani-webhook-callback) 
 ```
 gdp-payment-gateway/
 ├── src/
-│   ├── Contracts/          # Definisi antarmuka standar
-│   ├── Controllers/        # Pengendali pembayaran & notifikasi balik
-│   ├── Gateways/           # Implementasi masing-masing penyedia
-│   ├── Libraries/          # Kelas inti seperti Pabrik Pembayaran
-│   ├── Utilities/          # Alat bantu verifikasi, pencatatan log
-│   ├── Helpers/            # Fungsi pembantu umum
-│   ├── Support/            # Kelas pendukung (Cache sementara)
-│   ├── Events/             # Peristiwa perubahan status pembayaran
-│   └── Exceptions/         # Kelas penanganan kesalahan khusus
+│   ├── Contracts/          # Antarmuka controller & gateway
+│   ├── Controllers/        # Controller per provider & CallbackController (webhook)
+│   ├── Gateways/           # Implementasi API masing-masing provider
+│   ├── Libraries/          # PaymentFactory & PaymentResponse
+│   ├── Utilities/          # Verifikasi signature, logger, helper
+│   ├── Helpers/            # Fungsi global (deprecated)
+│   ├── Support/            # Providers, PaymentStatus, registry channel, cache
+│   ├── Events/             # Event perubahan status pembayaran
+│   └── Exceptions/         # Hierarki exception (PaymentExceptionInterface)
+├── tests/                  # Tes PHPUnit
+├── docs/                   # Panduan implementasi
 ├── composer.json
 ├── README.md
 └── LICENSE
 ```
+
+---
+
+## Pengembangan
+
+Persiapan:
+
+```bash
+composer install
+```
+
+Perintah yang tersedia:
+
+| Perintah | Fungsi |
+|---|---|
+| `composer test` | Jalankan tes PHPUnit |
+| `composer analyse` | Analisis statis PHPStan (level 6) |
+| `composer cs` | Cek coding standard PSR-12 tanpa mengubah file |
+| `composer cs-fix` | Rapikan kode sesuai PSR-12 secara otomatis |
+| `composer check` | Jalankan ketiga pengecekan di atas |
+
+Setiap push ke `main` dan setiap pull request diuji otomatis oleh GitHub Actions di PHP 7.4–8.4.
 
 ---
 

@@ -8,7 +8,7 @@ interface PaymentGatewayInterface
 {
     /**
      * Membuat transaksi pembayaran baru.
-     * 
+     *
      * @param array $params Parameter transaksi (amount, customer_details, dll)
      * @return PaymentResponse
      */

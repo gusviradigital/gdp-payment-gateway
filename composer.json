@@ -38,21 +38,52 @@
             "src/Helpers/helpers.php"
         ]
     },
+    "autoload-dev": {
+        "psr-4": {
+            "GusviraDigital\\GdpPaymentGateway\\Tests\\": "tests/"
+        }
+    },
     "require": {
-        "php": "^7.4 || ^8.0 || ^8.1 || ^8.2 || ^8.3",
+        "php": "^7.4 || ^8.0",
         "ext-json": "*",
         "ext-curl": "*",
         "midtrans/midtrans-php": "^2.6",
         "xendit/xendit-php": "^7.0",
         "zerosdev/tripay-sdk-php": "^1.0",
-        "duitkupg/duitku-php": "dev-master",
         "paypal/paypal-server-sdk": "^2.2"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^9.6",
+        "phpstan/phpstan": "^2.1",
+        "friendsofphp/php-cs-fixer": "^3.64"
+    },
+    "scripts": {
+        "test": "phpunit",
+        "analyse": "phpstan analyse --memory-limit=1G",
+        "cs": "php-cs-fixer fix --dry-run --diff",
+        "cs-fix": "php-cs-fixer fix",
+        "check": [
+            "@cs",
+            "@analyse",
+            "@test"
+        ]
+    },
+    "scripts-descriptions": {
+        "test": "Jalankan tes PHPUnit",
+        "analyse": "Analisis statis dengan PHPStan",
+        "cs": "Cek coding standard (PSR-12) tanpa mengubah file",
+        "cs-fix": "Perbaiki coding standard secara otomatis",
+        "check": "Jalankan semua pengecekan (cs, analyse, test)"
+    },
+    "extra": {
+        "branch-alias": {
+            "dev-main": "2.0.x-dev"
+        }
     },
     "minimum-stability": "stable",
     "prefer-stable": true,
     "config": {
-        "allow-plugins": {
-            "duitkupg/duitku-php": true
-        }
+        "sort-packages": true,
+        "allow-plugins": {}
     }
 }

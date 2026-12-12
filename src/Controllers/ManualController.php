@@ -2,10 +2,10 @@
 
 namespace GusviraDigital\GdpPaymentGateway\Controllers;
 
-use GusviraDigital\GdpPaymentGateway\Support\Providers;
-use GusviraDigital\GdpPaymentGateway\Libraries\PaymentResponse;
-use GusviraDigital\GdpPaymentGateway\Utilities\PaymentUtils;
 use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidConfigException;
+use GusviraDigital\GdpPaymentGateway\Libraries\PaymentResponse;
+use GusviraDigital\GdpPaymentGateway\Support\Providers;
+use GusviraDigital\GdpPaymentGateway\Utilities\PaymentUtils;
 
 class ManualController extends PaymentController
 {
@@ -19,17 +19,17 @@ class ManualController extends PaymentController
         $params = PaymentUtils::validateTransactionParams($params);
         $accountIndex = $params['account_index'] ?? 0;
         $accounts = $this->config['accounts'] ?? [];
-        
+
         if (!isset($accounts[$accountIndex])) {
             if (!empty($accounts)) {
                 $accountIndex = 0;
             } else {
-                throw new InvalidConfigException("Rekening tujuan tidak tersedia di konfigurasi.");
+                throw new InvalidConfigException('Rekening tujuan tidak tersedia di konfigurasi.');
             }
         }
-        
+
         $account = $accounts[$accountIndex];
-        
+
         return new PaymentResponse(
             '',
             $params['order_id'],
@@ -45,6 +45,7 @@ class ManualController extends PaymentController
         if (isset($response->payload['account_details'])) {
             $data['manual_account'] = $response->payload['account_details'];
         }
+
         return $data;
     }
 

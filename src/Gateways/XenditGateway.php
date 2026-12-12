@@ -2,19 +2,20 @@
 
 namespace GusviraDigital\GdpPaymentGateway\Gateways;
 
+use Exception;
 use GusviraDigital\GdpPaymentGateway\Contracts\PaymentGatewayInterface;
+use GusviraDigital\GdpPaymentGateway\Exceptions\GatewayException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidConfigException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidParameterException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\PaymentExceptionInterface;
 use GusviraDigital\GdpPaymentGateway\Libraries\PaymentResponse;
+use RuntimeException;
 use Xendit\Configuration;
-use Xendit\Invoice\InvoiceApi;
 use Xendit\Invoice\CreateInvoiceRequest;
+use Xendit\Invoice\Invoice;
+use Xendit\Invoice\InvoiceApi;
 use Xendit\PaymentRequest\PaymentRequestApi;
 use Xendit\PaymentRequest\PaymentRequestParameters;
-use Exception;
-use RuntimeException;
-use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidParameterException;
-use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidConfigException;
-use GusviraDigital\GdpPaymentGateway\Exceptions\GatewayException;
-use GusviraDigital\GdpPaymentGateway\Exceptions\PaymentExceptionInterface;
 
 class XenditGateway implements PaymentGatewayInterface
 {
@@ -80,7 +81,7 @@ class XenditGateway implements PaymentGatewayInterface
                 'amount' => (float) $params['amount'],
                 'description' => $params['description'] ?? 'Payment for Order ' . $params['order_id'],
                 'invoice_duration' => 86400,
-                'currency' => 'IDR'
+                'currency' => 'IDR',
             ];
 
             if (!empty($params['customer_details']['email'])) {
@@ -114,7 +115,10 @@ class XenditGateway implements PaymentGatewayInterface
         }
     }
 
-    public function checkStatus(string $orderId)
+    /**
+     * Ambil invoice berdasarkan order_id (external_id). null bila tidak ditemukan atau gagal.
+     */
+    public function checkStatus(string $orderId): ?Invoice
     {
         try {
             $this->configure();
@@ -125,6 +129,7 @@ class XenditGateway implements PaymentGatewayInterface
             throw $e;
         } catch (Exception $e) {
             error_log('[gdp-payment-gateway] Xendit checkStatus gagal: ' . $e->getMessage());
+
             return null;
         }
     }
@@ -318,6 +323,7 @@ class XenditGateway implements PaymentGatewayInterface
     private static function customerName(array $customer): string
     {
         $name = trim(($customer['first_name'] ?? '') . ' ' . ($customer['last_name'] ?? ''));
+
         return $name !== '' ? $name : 'Customer';
     }
 
@@ -444,6 +450,7 @@ class XenditGateway implements PaymentGatewayInterface
         $data = json_decode((string) $response, true);
         if ($status >= 400 || !is_array($data)) {
             $message = is_array($data) ? ($data['message'] ?? $data['error_code'] ?? 'Unknown error') : 'Respons tidak valid';
+
             throw new GatewayException("Xendit API error (HTTP {$status}): {$message}");
         }
 

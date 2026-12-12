@@ -2,15 +2,15 @@
 
 namespace GusviraDigital\GdpPaymentGateway\Gateways;
 
+use Exception;
 use GusviraDigital\GdpPaymentGateway\Contracts\PaymentGatewayInterface;
+use GusviraDigital\GdpPaymentGateway\Exceptions\GatewayException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidConfigException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidParameterException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\PaymentExceptionInterface;
 use GusviraDigital\GdpPaymentGateway\Libraries\PaymentResponse;
 use Midtrans\Config;
 use Midtrans\Snap;
-use Exception;
-use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidParameterException;
-use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidConfigException;
-use GusviraDigital\GdpPaymentGateway\Exceptions\GatewayException;
-use GusviraDigital\GdpPaymentGateway\Exceptions\PaymentExceptionInterface;
 
 class MidtransGateway implements PaymentGatewayInterface
 {
