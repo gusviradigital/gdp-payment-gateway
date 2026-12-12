@@ -50,7 +50,7 @@ class PaymentChannelRegistry
     ];
 
     private array $tripayAliases = [
-        'PERMATAAVA' => 'permata',
+        'PERMATAVA' => 'permata',
         'BNIVA' => 'bni',
         'BRIVA' => 'briva',
         'MANDIRIVA' => 'mandiri',

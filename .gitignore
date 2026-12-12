@@ -1,0 +1,27 @@
+# Dependencies (library: composer.lock tidak di-commit)
+/vendor/
+/composer.lock
+
+# Data runtime — jangan pernah di-commit
+/cache/
+/logs/
+*.log
+
+# Kredensial & konfigurasi lokal
+.env
+.env.*
+!.env.example
+auth.json
+
+# Tooling
+/.phpunit.cache/
+.phpunit.result.cache
+/.php-cs-fixer.cache
+/build/
+/coverage/
+
+# Editor / OS
+/.idea/
+/.vscode/
+.DS_Store
+Thumbs.db

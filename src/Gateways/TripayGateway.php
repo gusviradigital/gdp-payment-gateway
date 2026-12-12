@@ -8,6 +8,9 @@ use ZerosDev\TriPay\Client;
 use ZerosDev\TriPay\Transaction;
 use ZerosDev\TriPay\Support\Constant;
 use Exception;
+use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidParameterException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\GatewayException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\PaymentExceptionInterface;
 
 class TripayGateway implements PaymentGatewayInterface
 {
@@ -41,54 +44,77 @@ class TripayGateway implements PaymentGatewayInterface
     public function createTransaction(array $params): PaymentResponse
     {
         try {
-            $client = $this->getClient();
-            $transaction = new Transaction($client);
-
-            if (!empty($params['item_details']) && is_array($params['item_details'])) {
-                foreach ($params['item_details'] as $item) {
-                    $transaction->addOrderItem(
-                        $item['name'] ?? 'Item',
-                        $item['price'] ?? 0,
-                        $item['quantity'] ?? 1
-                    );
-                }
-            } else {
-                 $transaction->addOrderItem(
-                    'Payment',
-                    $params['amount'],
-                    1
-                );
+            $customer = $params['customer_details'] ?? [];
+            if (empty($customer['email'])) {
+                throw new InvalidParameterException('Tripay membutuhkan email pelanggan (customer_details.email).');
             }
 
+            $transaction = new Transaction($this->getClient());
+
+            // Tripay menghitung total tagihan dari order_items, jadi total item WAJIB sama dengan amount.
+            $items = !empty($params['item_details']) && is_array($params['item_details'])
+                ? $params['item_details']
+                : [['name' => $params['description'] ?? 'Payment', 'price' => $params['amount'], 'quantity' => 1]];
+
+            $total = 0;
+            foreach ($items as $item) {
+                $price = $item['price'] ?? null;
+                $quantity = $item['quantity'] ?? 1;
+                if (!self::isWholeNumber($price) || !self::isWholeNumber($quantity) || (int) $quantity < 1) {
+                    throw new InvalidParameterException('Harga dan jumlah item Tripay harus bilangan bulat.');
+                }
+                $transaction->addOrderItem((string) ($item['name'] ?? 'Item'), (int) $price, (int) $quantity);
+                $total += (int) $price * (int) $quantity;
+            }
+
+            if ($total !== (int) $params['amount']) {
+                throw new InvalidParameterException("Total item ({$total}) tidak sama dengan amount ({$params['amount']}).");
+            }
+
+            $customerName = trim(($customer['first_name'] ?? '') . ' ' . ($customer['last_name'] ?? ''));
             $payload = [
                 'method' => $params['method'] ?? 'BRIVA',
-                'merchant_ref' => $params['order_id'],
-                'customer_name' => ($params['customer_details']['first_name'] ?? 'Guest') . ' ' . ($params['customer_details']['last_name'] ?? ''),
-                'customer_email' => $params['customer_details']['email'] ?? 'noreply@example.com',
-                'customer_phone' => $params['customer_details']['phone'] ?? '080000000000',
-                'expired_time' => isset($params['expired_time']) ? $params['expired_time'] : (time() + (24 * 60 * 60)),
+                'merchant_ref' => (string) $params['order_id'],
+                'customer_name' => $customerName !== '' ? $customerName : 'Customer',
+                'customer_email' => $customer['email'],
+                'expired_time' => (int) ($params['expired_time'] ?? time() + (24 * 60 * 60)),
                 'return_url' => $params['return_url'] ?? $this->returnUrl,
-                'callback_url' => $params['callback_url'] ?? $this->callbackUrl
+                'callback_url' => $params['callback_url'] ?? $this->callbackUrl,
             ];
+            if (!empty($customer['phone'])) {
+                $payload['customer_phone'] = $customer['phone'];
+            }
 
             $result = $transaction->create($payload);
-            $responseBody = json_decode($result->getBody()->getContents(), true);
+            $responseBody = json_decode((string) $result->getBody(), true);
 
-            if (!$responseBody['success']) {
-                throw new Exception("Tripay Error: " . ($responseBody['message'] ?? 'Unknown error'));
+            if (!is_array($responseBody)) {
+                throw new GatewayException('Respons Tripay tidak valid (HTTP ' . $result->getStatusCode() . ').');
+            }
+            if (empty($responseBody['success']) || !is_array($responseBody['data'] ?? null)) {
+                throw new GatewayException('Tripay Error: ' . ($responseBody['message'] ?? 'Unknown error'));
             }
 
             $data = $responseBody['data'];
 
             return new PaymentResponse(
-                $data['checkout_url'],
-                $data['reference'],
+                (string) ($data['checkout_url'] ?? ''),
+                (string) ($data['reference'] ?? ''),
                 'PENDING',
                 $data
             );
-
+        } catch (PaymentExceptionInterface $e) {
+            throw $e;
         } catch (Exception $e) {
-            throw new Exception("Gagal membuat transaksi Tripay: " . $e->getMessage());
+            throw new GatewayException('Gagal membuat transaksi Tripay: ' . $e->getMessage(), 0, $e);
         }
+    }
+
+    /**
+     * @param mixed $value
+     */
+    private static function isWholeNumber($value): bool
+    {
+        return is_numeric($value) && floor((float) $value) == (float) $value;
     }
 }

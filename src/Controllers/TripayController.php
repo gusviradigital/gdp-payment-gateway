@@ -2,18 +2,25 @@
 
 namespace GusviraDigital\GdpPaymentGateway\Controllers;
 
+use GusviraDigital\GdpPaymentGateway\Support\Providers;
 use GusviraDigital\GdpPaymentGateway\Libraries\PaymentResponse;
-use Exception;
+use GusviraDigital\GdpPaymentGateway\Support\PaymentStatus;
+use GusviraDigital\GdpPaymentGateway\Utilities\PaymentUtils;
+use GusviraDigital\GdpPaymentGateway\Utilities\SignatureVerifier;
+use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidPayloadException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\VerificationFailedException;
 
 class TripayController extends PaymentController
 {
     public function __construct(array $config)
     {
-        parent::__construct('tripay', $config);
+        parent::__construct(Providers::TRIPAY, $config);
     }
 
     public function createTransaction(array $params): PaymentResponse
     {
+        $params = PaymentUtils::validateTransactionParams($params);
+
         $tripayParams = [
             'method' => $params['method'] ?? 'BRIVA',
             'order_id' => $params['order_id'],
@@ -21,12 +28,12 @@ class TripayController extends PaymentController
             'customer_details' => $params['customer_details'] ?? [],
             'item_details' => $params['item_details'] ?? [
                 [
-                    'name' => 'Payment ' . ($params['description'] ?? ''),
+                    'name' => $params['description'] ?? 'Payment ' . $params['order_id'],
                     'price' => $params['amount'],
                     'quantity' => 1
                 ]
             ],
-            'expired_time' => time() + (24 * 60 * 60), 
+            'expired_time' => $params['expired_time'] ?? time() + (24 * 60 * 60),
         ];
 
         if (isset($params['return_url'])) {
@@ -60,37 +67,59 @@ class TripayController extends PaymentController
 
     public function handleCallback($payload, array $headers = []): array
     {
-        $json = is_string($payload) ? $payload : json_encode($payload);
-        $params = json_decode($json, true);
-        
-        if (empty($params)) {
-             throw new Exception("Invalid Tripay Notification");
-        }
-        
-        $callbackSignature = $headers['x-callback-signature'] ?? '';
-        $privateKey = $this->config['private_key'] ?? '';
-        
-        $expectedSignature = hash_hmac('sha256', $json, $privateKey);
-
-        if (empty($callbackSignature) || $expectedSignature !== $callbackSignature) {
-            throw new Exception("Invalid Tripay callback signature");
+        // Signature Tripay dihitung dari raw body. Payload yang sudah di-decode lalu
+        // di-encode ulang tidak akan identik, jadi hanya string yang diterima.
+        if (!is_string($payload) || $payload === '') {
+            throw new InvalidPayloadException('Notifikasi Tripay harus diberikan sebagai raw body (string), mis. file_get_contents(\'php://input\').');
         }
 
-        $tripay_status = $params['status'] ?? '';
-        $order_id = $params['merchant_ref'] ?? '';
-        
-        $status = 'pending';
-        if ($tripay_status === 'PAID') {
-             $status = 'success';
-        } else if ($tripay_status === 'EXPIRED' || $tripay_status === 'FAILED') {
-             $status = 'failed';
+        $headers = PaymentUtils::normalizeHeaders($headers);
+        $privateKey = (string) ($this->config['private_key'] ?? '');
+
+        if (!SignatureVerifier::verifyTripay($payload, $privateKey, $headers['x-callback-signature'] ?? '')) {
+            throw new VerificationFailedException('Signature callback Tripay tidak valid.');
         }
-        
-        return [
-            'status' => 'success',
-            'transaction_status' => $status,
-            'order_id' => $order_id,
-            'raw_response' => $params
-        ];
+
+        $params = $this->decodePayload($payload);
+
+        $event = $headers['x-callback-event'] ?? '';
+        if ($event !== 'payment_status') {
+            return [
+                'status' => 'ignored',
+                'provider' => $this->provider,
+                'message' => "Event Tripay '{$event}' tidak diproses.",
+            ];
+        }
+
+        $orderId = (string) ($params['merchant_ref'] ?? '');
+        if ($orderId === '') {
+            throw new InvalidPayloadException('Payload notifikasi Tripay tidak memiliki merchant_ref.');
+        }
+
+        return $this->callbackResult(
+            self::mapStatus((string) ($params['status'] ?? '')),
+            $orderId,
+            $params['total_amount'] ?? null,
+            $params,
+            ['reference' => isset($params['reference']) ? (string) $params['reference'] : null]
+        );
+    }
+
+    private static function mapStatus(string $status): string
+    {
+        switch (strtoupper($status)) {
+            case 'PAID':
+                return PaymentStatus::SUCCESS;
+            case 'UNPAID':
+                return PaymentStatus::PENDING;
+            case 'FAILED':
+                return PaymentStatus::FAILED;
+            case 'EXPIRED':
+                return PaymentStatus::EXPIRED;
+            case 'REFUND':
+                return PaymentStatus::REFUNDED;
+            default:
+                return PaymentStatus::UNKNOWN;
+        }
     }
 }

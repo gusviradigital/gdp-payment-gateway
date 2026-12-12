@@ -7,51 +7,60 @@ use GusviraDigital\GdpPaymentGateway\Libraries\PaymentResponse;
 use Midtrans\Config;
 use Midtrans\Snap;
 use Exception;
+use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidParameterException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\InvalidConfigException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\GatewayException;
+use GusviraDigital\GdpPaymentGateway\Exceptions\PaymentExceptionInterface;
 
 class MidtransGateway implements PaymentGatewayInterface
 {
     private string $serverKey;
     private string $clientKey;
-    private string $mode;
     private bool $isProduction;
-    private bool $isSanitized;
-    private bool $is3ds;
+    private string $returnUrl;
 
-    public function __construct(?string $serverKey = null, ?string $clientKey = null, string $mode = 'snap', ?bool $isProduction = null)
+    /**
+     * @param string $mode Tidak dipakai (selalu Snap); dipertahankan demi kompatibilitas. Gunakan MidtransCoreGateway untuk Core API.
+     */
+    public function __construct(?string $serverKey = null, ?string $clientKey = null, string $mode = 'snap', ?bool $isProduction = null, ?string $returnUrl = null)
     {
         $this->serverKey = $serverKey ?? '';
         $this->clientKey = $clientKey ?? '';
-        $this->mode = $mode;
         $this->isProduction = $isProduction ?? false;
-        $this->isSanitized = false;
-        $this->is3ds = true;
-
-        $this->configure();
+        $this->returnUrl = $returnUrl ?? '';
     }
 
+    /**
+     * Midtrans SDK menyimpan konfigurasi secara global (static), jadi selalu diset ulang
+     * tepat sebelum memanggil API agar kunci tidak tertukar antar instance.
+     */
     private function configure(): void
     {
+        if (trim($this->serverKey) === '') {
+            throw new InvalidConfigException('Midtrans server_key belum dikonfigurasi.');
+        }
+
         Config::$serverKey = $this->serverKey;
         Config::$clientKey = $this->clientKey;
         Config::$isProduction = $this->isProduction;
-        Config::$isSanitized = $this->isSanitized;
-        Config::$is3ds = $this->is3ds;
+        Config::$isSanitized = true;
+        Config::$is3ds = true;
     }
 
     public function createTransaction(array $params): PaymentResponse
     {
         try {
             if (empty($params['order_id']) || empty($params['amount'])) {
-                throw new Exception("Order ID dan Amount wajib diisi.");
+                throw new InvalidParameterException('Order ID dan Amount wajib diisi.');
             }
 
-            $transactionDetails = [
-                'order_id' => $params['order_id'],
-                'gross_amount' => (int) $params['amount'],
-            ];
+            $this->configure();
 
             $payload = [
-                'transaction_details' => $transactionDetails,
+                'transaction_details' => [
+                    'order_id' => (string) $params['order_id'],
+                    'gross_amount' => (int) $params['amount'],
+                ],
             ];
 
             if (!empty($params['customer_details'])) {
@@ -61,23 +70,28 @@ class MidtransGateway implements PaymentGatewayInterface
             if (!empty($params['item_details'])) {
                 $payload['item_details'] = $params['item_details'];
             }
-            
+
             if (!empty($params['callbacks'])) {
                 $payload['callbacks'] = $params['callbacks'];
+            } else {
+                $finishUrl = $params['return_url'] ?? $this->returnUrl;
+                if (!empty($finishUrl)) {
+                    $payload['callbacks'] = ['finish' => $finishUrl];
+                }
             }
 
             $snapTransaction = Snap::createTransaction($payload);
 
             return new PaymentResponse(
-                $snapTransaction->redirect_url,
-                $params['order_id'],
+                (string) $snapTransaction->redirect_url,
+                (string) $params['order_id'],
                 'PENDING',
                 (array) $snapTransaction
             );
-
+        } catch (PaymentExceptionInterface $e) {
+            throw $e;
         } catch (Exception $e) {
-            error_log("Midtrans Error: " . $e->getMessage());
-            throw new Exception("Gagal membuat transaksi Midtrans: " . $e->getMessage());
+            throw new GatewayException('Gagal membuat transaksi Midtrans: ' . $e->getMessage(), 0, $e);
         }
     }
 }
